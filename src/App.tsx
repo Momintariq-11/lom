@@ -6,9 +6,20 @@ import type { PreviewUser } from './components/layout/Sidebar';
 import { canAccessPage, type PageId } from './config/navigation';
 import { useI18n, type LangCode } from './i18n';
 import { apiRequest, isApiConfigured, setStoredSessionToken, type ProfileRecord } from './lib/api';
+import { FactoryStoreProvider } from './lib/factoryStore';
+import { CostingPage, ExpensesPage, LedgersPage, ReportsPage, SettingsPage } from './pages/AccountsReportsPages';
+import { PartiesPage, PurchasesPage, SalesPage } from './pages/CommercialPages';
 import { DashboardPage } from './pages/DashboardPage';
 import { LoginPage } from './pages/LoginPage';
-import { PhaseScaffoldPage } from './pages/PhaseScaffoldPage';
+import {
+  CuttingStitchingPage,
+  DyeingPage,
+  KnittingPage,
+  PackagingPage,
+  PressingPage,
+  ProductionBoardPage,
+  StockPage,
+} from './pages/ProductionPages';
 import { UsersAccessPage } from './pages/UsersAccessPage';
 
 const PREVIEW_USERS: Record<'admin' | 'employee', PreviewUser> = {
@@ -256,42 +267,77 @@ export function App() {
       ? activePage
       : 'dashboard';
 
+  const renderPage = () => {
+    if (!currentUser) return null;
+    switch (resolvedPage) {
+      case 'dashboard':
+        return <DashboardPage user={currentUser} onNavigate={handleSelectPage} />;
+      case 'production_board':
+        return <ProductionBoardPage user={currentUser} />;
+      case 'knitting':
+        return <KnittingPage user={currentUser} />;
+      case 'dyeing':
+        return <DyeingPage user={currentUser} />;
+      case 'pressing':
+        return <PressingPage user={currentUser} />;
+      case 'cutting':
+        return <CuttingStitchingPage user={currentUser} />;
+      case 'packaging':
+        return <PackagingPage user={currentUser} />;
+      case 'stock':
+        return <StockPage user={currentUser} />;
+      case 'purchases':
+        return <PurchasesPage user={currentUser} />;
+      case 'sales':
+        return <SalesPage user={currentUser} />;
+      case 'parties':
+        return <PartiesPage />;
+      case 'ledgers':
+        return <LedgersPage user={currentUser} />;
+      case 'expenses':
+        return <ExpensesPage user={currentUser} />;
+      case 'costing':
+        return <CostingPage />;
+      case 'reports':
+        return <ReportsPage />;
+      case 'users':
+        return <UsersAccessPage />;
+      case 'settings':
+        return <SettingsPage />;
+      default:
+        return <DashboardPage user={currentUser} onNavigate={handleSelectPage} />;
+    }
+  };
+
   return (
-    <LayoutGroup>
-      {!currentUser || flightPhase === 'login' || flightPhase === 'fading' ? (
-        <LoginPage
-          isFlying={flightPhase === 'fading'}
-          onSkipFlight={finishFlight}
-          onLoginSuccess={handleLoginSuccess}
-        />
-      ) : (
-        <AppShell
-          activePage={resolvedPage}
-          onSelectPage={handleSelectPage}
-          user={currentUser}
-          onSwitchPreviewRole={handleSwitchPreviewRole}
-          onSignOut={handleSignOut}
-          onPersistLanguage={handlePersistLanguage}
-          heroFlightActive={heroFlightActive}
-          isSkeletonLoading={isSkeletonLoading}
-        >
-          {resolvedPage === 'dashboard' ? (
-            <DashboardPage user={currentUser} onNavigate={handleSelectPage} />
-          ) : resolvedPage === 'users' ? (
-            <UsersAccessPage />
-          ) : (
-            <PhaseScaffoldPage
-              pageId={resolvedPage}
-              onBackToDashboard={() => handleSelectPage('dashboard')}
-            />
-          )}
-          <ForcePasswordModal
-            open={mustChangePassword}
-            required
-            onSuccess={() => setMustChangePassword(false)}
+    <FactoryStoreProvider>
+      <LayoutGroup>
+        {!currentUser || flightPhase === 'login' || flightPhase === 'fading' ? (
+          <LoginPage
+            isFlying={flightPhase === 'fading'}
+            onSkipFlight={finishFlight}
+            onLoginSuccess={handleLoginSuccess}
           />
-        </AppShell>
-      )}
-    </LayoutGroup>
+        ) : (
+          <AppShell
+            activePage={resolvedPage}
+            onSelectPage={handleSelectPage}
+            user={currentUser}
+            onSwitchPreviewRole={handleSwitchPreviewRole}
+            onSignOut={handleSignOut}
+            onPersistLanguage={handlePersistLanguage}
+            heroFlightActive={heroFlightActive}
+            isSkeletonLoading={isSkeletonLoading}
+          >
+            {renderPage()}
+            <ForcePasswordModal
+              open={mustChangePassword}
+              required
+              onSuccess={() => setMustChangePassword(false)}
+            />
+          </AppShell>
+        )}
+      </LayoutGroup>
+    </FactoryStoreProvider>
   );
 }
