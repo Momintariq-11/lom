@@ -1,0 +1,38 @@
+{
+  "name": "lom-textile",
+  "version": "0.1.0",
+  "private": true,
+  "description": "LOM Textile Factory Management System (Web + macOS Desktop) — Engineered by Solviqx",
+  "author": "Solviqx",
+  "type": "module",
+  "main": "dist-electron/main.js",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "build:electron": "tsc -p tsconfig.electron.json && node scripts/write-electron-pkg.mjs",
+    "desktop:pack:mac": "npm run build && npm run build:electron && electron-builder --mac --arm64",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "@fontsource/manrope": "^5.1.1",
+    "@fontsource/noto-naskh-arabic": "^5.1.1",
+    "@fontsource/noto-nastaliq-urdu": "^5.1.1",
+    "@fontsource/sora": "^5.1.1",
+    "framer-motion": "^12.0.0",
+    "lucide-react": "^0.475.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "electron": "^41.7.1",
+    "electron-builder": "^26.18.0",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.11",
+    "vitest": "^3.0.5"
+  }
+}

@@ -1,0 +1,20 @@
+appId: com.solviqx.lom.textile
+productName: LOM Textile Factory
+copyright: Copyright © 2026 Solviqx
+electronDist: node_modules/electron/dist
+directories:
+  output: release
+files:
+  - dist/**/*
+  - dist-electron/**/*
+  - package.json
+mac:
+  icon: build/icon.icns
+  target:
+    - target: dir
+      arch:
+        - arm64
+  category: public.app-category.business
+  darkModeSupport: false
+  hardenedRuntime: true
+asar: true

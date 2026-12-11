@@ -1,0 +1,329 @@
+/* ============================================================================
+   LOM GLOBAL STYLES — Silver Background, Squircles, Glass, Metal & RTL
+   Uses strictly approved design tokens. No dark mode.
+   ============================================================================ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  background-color: var(--bg-page-fallback);
+  background-image: var(--bg-page-silver);
+  background-attachment: fixed;
+  background-repeat: no-repeat;
+  background-size: cover;
+  color: var(--text-strong);
+  font-family: var(--font-body);
+  font-size: 14px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-x: clip;
+}
+
+/* Display typography uses Sora */
+.font-display,
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  letter-spacing: -0.02em;
+}
+
+/* Urdu RTL Typography */
+html[dir='rtl'] body {
+  font-family: var(--font-urdu-ui), var(--font-body);
+  font-size: 15px;
+  line-height: 1.75;
+}
+
+html[dir='rtl'] h1,
+html[dir='rtl'] h2,
+html[dir='rtl'] h3,
+html[dir='rtl'] .font-display {
+  font-family: var(--font-urdu-display), var(--font-urdu-ui);
+  letter-spacing: 0;
+  line-height: 2.05;
+}
+
+/* Numbers, Serials & Rs amounts ALWAYS read left-to-right */
+.ltr-numerals {
+  direction: ltr;
+  unicode-bidi: isolate;
+  display: inline-block;
+  font-family: var(--font-body);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+td.ltr-numerals,
+th.ltr-numerals {
+  display: table-cell;
+}
+
+.amount-display {
+  direction: ltr;
+  unicode-bidi: isolate;
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums lining-nums;
+  font-weight: 300;
+  letter-spacing: -0.03em;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+/* Muted captions sitting directly on silver background */
+.on-silver-label {
+  color: var(--text-on-silver);
+}
+
+/* Continuous Squircle Corners (ONLY 4, 8, 12, 16, 24, 32 px scale) */
+.sq-4 {
+  border-radius: var(--radius-4);
+  corner-shape: squircle;
+}
+.sq-8 {
+  border-radius: var(--radius-8);
+  corner-shape: squircle;
+}
+.sq-12 {
+  border-radius: var(--radius-12);
+  corner-shape: squircle;
+}
+.sq-16 {
+  border-radius: var(--radius-16);
+  corner-shape: squircle;
+}
+.sq-24 {
+  border-radius: var(--radius-24);
+  corner-shape: squircle;
+}
+.sq-32 {
+  border-radius: var(--radius-32);
+  corner-shape: squircle;
+}
+
+/* Liquid Glass (Sidebar, Toolbars, Modals, Popovers ONLY — never tables) */
+.liquid-glass {
+  background: var(--glass-fill);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-inner-edge), var(--glass-shadow);
+}
+
+/* Solid White Surface (Cards, Forms, Tables) */
+.solid-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-default);
+  box-shadow: var(--shadow-card);
+}
+
+/* Premium Metal Card Finish — Strictly for the 3 stacked wallet cards */
+.metal-card {
+  position: relative;
+  overflow: hidden;
+  box-shadow: var(--metal-shadow);
+  isolation: isolate;
+}
+
+.metal-card-brushed {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  background-image: repeating-linear-gradient(
+    0deg,
+    rgba(255, 255, 255, 0.06) 0px,
+    rgba(255, 255, 255, 0.06) 1px,
+    rgba(22, 22, 20, 0.04) 1px,
+    rgba(22, 22, 20, 0.04) 2px
+  );
+  opacity: 0.9;
+}
+
+.metal-card-sheen {
+  position: absolute;
+  inset: -40%;
+  pointer-events: none;
+  z-index: 2;
+  background: var(--metal-sheen);
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.metal-card-edge {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+  border-radius: inherit;
+  corner-shape: inherit;
+  padding: 1.5px;
+  background: linear-gradient(180deg, var(--metal-edge-top) 0%, var(--metal-edge-bottom) 100%);
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+
+.metal-card-content {
+  position: relative;
+  z-index: 4;
+}
+
+/* Clean dense data tables — solid background, tabular lining numbers */
+.lom-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  background: var(--bg-card);
+  border: 1px solid var(--border-default);
+}
+
+table.lom-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--bg-card);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+table.lom-table th {
+  text-align: start;
+  padding: var(--sp-3) var(--sp-4);
+  font-family: var(--font-body);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--border-default);
+  white-space: nowrap;
+}
+
+table.lom-table td {
+  padding: var(--sp-3) var(--sp-4);
+  font-size: 13px;
+  color: var(--text-strong);
+  border-bottom: 1px solid var(--border-default);
+  vertical-align: middle;
+}
+
+table.lom-table tr:last-child td {
+  border-bottom: none;
+}
+
+/* Skeleton Shimmer Sweep */
+@keyframes lom-shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.lom-skeleton {
+  position: relative;
+  overflow: hidden;
+  background: var(--border-default);
+}
+
+.lom-skeleton::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.55) 50%,
+    transparent 100%
+  );
+  animation: lom-shimmer 1.3s infinite ease-in-out;
+}
+
+/* Responsive Desktop <-> Phone/Tablet */
+.desktop-sidebar-shell {
+  display: block;
+}
+.mobile-nav-shell {
+  display: none;
+}
+.desktop-cards-only {
+  display: block;
+}
+.mobile-cards-only {
+  display: none;
+}
+
+.dashboard-hero-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 460px);
+  gap: 16px;
+  align-items: stretch;
+}
+
+@media (max-width: 960px) {
+  .desktop-sidebar-shell {
+    display: none;
+  }
+  .mobile-nav-shell {
+    display: flex;
+  }
+  .app-main-scroll {
+    padding-bottom: 92px !important;
+  }
+}
+
+@media (max-width: 600px) {
+  .dashboard-hero-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 720px) {
+  .desktop-cards-only {
+    display: none;
+  }
+  .mobile-cards-only {
+    display: flex;
+  }
+}
+
+/* Accessibility: Reduced motion disables shimmer & transforms */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  .lom-skeleton::after {
+    animation: none;
+    display: none;
+  }
+}
+
+/* B&W Thermal & A4 Print Friendly */
+@media print {
+  html,
+  body {
+    background: #ffffff !important;
+    background-image: none !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+}

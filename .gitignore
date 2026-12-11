@@ -1,0 +1,10 @@
+node_modules/
+dist/
+dist-electron/
+release/
+.wrangler/
+.env
+.env.local
+.env.*.local
+.DS_Store
+*.log
