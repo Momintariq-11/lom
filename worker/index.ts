@@ -13,6 +13,7 @@ export interface D1DatabaseLike {
 
 export interface Env {
   DB: D1DatabaseLike;
+  ASSETS?: { fetch(req: Request): Promise<Response> };
   ALLOWED_ORIGIN?: string;
 }
 
@@ -131,6 +132,13 @@ export default {
 
     const url = new URL(req.url);
     const path = url.pathname;
+
+    if (!path.startsWith('/api/')) {
+      if (env.ASSETS) {
+        return env.ASSETS.fetch(req);
+      }
+      return new Response('Not found', { status: 404 });
+    }
 
     try {
       // POST /api/auth/login
