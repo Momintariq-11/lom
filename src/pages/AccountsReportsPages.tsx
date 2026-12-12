@@ -396,11 +396,47 @@ export function CostingPage() {
       <div className="solid-card sq-24" style={{ padding: '18px 20px' }}>
         <h1 className="font-display" style={{ margin: 0, fontSize: '20px' }}>{t('navCosting')}</h1>
         <p style={{ margin: '4px 0 0 0', fontSize: '13px', color: 'var(--text-muted)' }}>
-          Lot-by-lot accumulated cost, unit cost, sale rate, profit/unit, margin % & markup %
+          Lot-by-lot accumulated cost, unit cost, sale rate, profit/unit, margin % &amp; markup %
         </p>
       </div>
 
+      {/* Lot-by-lot accumulated cost */}
       <div className="solid-card sq-24" style={{ padding: '18px', overflowX: 'auto' }}>
+        <h2 className="font-display" style={{ margin: '0 0 10px 0', fontSize: '15px' }}>Lot Cost Accumulation</h2>
+        <table className="ltr-numerals" style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
+          <thead>
+            <tr style={{ borderBottom: '1px solid var(--border-default)', color: 'var(--text-muted)' }}>
+              <th style={{ padding: '8px', textAlign: 'start' }}>Lot</th>
+              <th style={{ padding: '8px', textAlign: 'start' }}>Fabric</th>
+              <th style={{ padding: '8px', textAlign: 'end' }}>Accumulated Cost</th>
+              <th style={{ padding: '8px', textAlign: 'end' }}>Remaining Stock</th>
+              <th style={{ padding: '8px', textAlign: 'end' }}>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {state.lots.map((lot) => {
+              const lotRolls = state.rolls.filter((r) => r.lotId === lot.id);
+              const remSuits = lotRolls.reduce((a, r) => a + r.suitsCount, 0);
+              const remCm = lotRolls.reduce((a, r) => a + r.metersCm, 0);
+              return (
+                <tr key={lot.id} style={{ borderBottom: '1px solid var(--border-default)' }}>
+                  <td dir="ltr" style={{ padding: '8px', fontWeight: 700 }}>{lot.lotCode}</td>
+                  <td style={{ padding: '8px' }}>{lot.fabricName}</td>
+                  <td dir="ltr" style={{ padding: '8px', textAlign: 'end', fontWeight: 700 }}>{formatRs(lot.totalCostPaisa)}</td>
+                  <td dir="ltr" style={{ padding: '8px', textAlign: 'end' }}>
+                    {remSuits > 0 ? `${remSuits} suits` : ''}{remSuits > 0 && remCm > 0 ? ' · ' : ''}{remCm > 0 ? formatMeters(remCm) : remSuits === 0 ? 'Sold out' : ''}
+                  </td>
+                  <td style={{ padding: '8px', textAlign: 'end' }}>{lot.status}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+
+      {/* Product / Sale Margin & Markup */}
+      <div className="solid-card sq-24" style={{ padding: '18px', overflowX: 'auto' }}>
+        <h2 className="font-display" style={{ margin: '0 0 10px 0', fontSize: '15px' }}>Product Cost, Rate &amp; Profit Margin</h2>
         <table className="ltr-numerals" style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
           <thead>
             <tr style={{ borderBottom: '1px solid var(--border-default)', color: 'var(--text-muted)' }}>
@@ -439,9 +475,12 @@ export function CostingPage() {
   );
 }
 
+type ReportTab = 'pnl' | 'bought' | 'sold' | 'sent_dyeing' | 'rcv_dyeing' | 'waste_barhoti' | 'stock';
+
 export function ReportsPage() {
   const { t } = useI18n();
   const { state } = useFactoryStore();
+  const [tab, setTab] = useState<ReportTab>('pnl');
   const [printDoc, setPrintDoc] = useState<PrintableDocumentData | null>(null);
 
   const totalSalesPaisa = state.sales.filter((s) => s.status === 'active').reduce((acc, s) => acc + s.totalPaisa, 0);
@@ -454,8 +493,25 @@ export function ReportsPage() {
   const grossProfitPaisa = totalSalesPaisa - totalCogsPaisa;
   const netProfitPaisa = grossProfitPaisa - generalExpensesPaisa;
 
-  const totalBarhotiCm = state.stageDocs.filter((d) => d.stage === 'pressing').reduce((acc, d) => acc + d.barhotiCm, 0);
+  const pressingDocs = state.stageDocs.filter((d) => d.stage === 'pressing' && d.status === 'active');
+  const totalBarhotiCm = pressingDocs.reduce((acc, d) => acc + d.barhotiCm, 0);
   const totalStockValuePaisa = state.rolls.reduce((acc, r) => acc + r.costPaisa, 0);
+
+  const purchases = state.stageDocs.filter((d) => d.docType === 'PUR' && d.status === 'active');
+  const activeSales = state.sales.filter((s) => s.status === 'active');
+  const dyeingIssued = state.challans.filter((c) => c.stage === 'dyeing' && c.status !== 'cancelled');
+  const dyeingReceived = state.stageDocs.filter((d) => d.docType === 'RCV' && d.status === 'active');
+  const stockRolls = state.rolls.filter((r) => r.metersCm > 0 || r.suitsCount > 0 || r.yarnGrams > 0);
+
+  const tabs: { id: ReportTab; label: string }[] = [
+    { id: 'pnl', label: 'Profit & Loss' },
+    { id: 'bought', label: 'Cloth Bought' },
+    { id: 'sold', label: 'Cloth & Suits Sold' },
+    { id: 'sent_dyeing', label: 'Sent to Dyeing' },
+    { id: 'rcv_dyeing', label: 'Received from Dyeing' },
+    { id: 'waste_barhoti', label: 'Waste & Barhoti' },
+    { id: 'stock', label: 'Stock' },
+  ];
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
@@ -463,7 +519,7 @@ export function ReportsPage() {
         <div>
           <h1 className="font-display" style={{ margin: 0, fontSize: '20px' }}>{t('navReports')}</h1>
           <p style={{ margin: '4px 0 0 0', fontSize: '13px', color: 'var(--text-muted)' }}>
-            Profit &amp; Loss, Barhoti &amp; Waste, Dyeing Pending, and Stock Valuation
+            Cloth bought, sold, sent/received from dyeing, waste &amp; barhoti, stock, and Profit &amp; Loss
           </p>
         </div>
         <SquircleButton
@@ -477,7 +533,7 @@ export function ReportsPage() {
               date: new Date().toISOString().slice(0, 10),
               partyName: 'LOM Factory',
               items: [
-                { label: 'Total Sales Revenue', qty: `${state.sales.length} invoices`, rate: '—', amount: formatRs(totalSalesPaisa) },
+                { label: 'Total Sales Revenue', qty: `${activeSales.length} invoices`, rate: '—', amount: formatRs(totalSalesPaisa) },
                 { label: 'Cost of Goods Sold (COGS)', qty: '—', rate: '—', amount: formatRs(totalCogsPaisa) },
                 { label: 'Gross Profit', qty: '—', rate: '—', amount: formatRs(grossProfitPaisa) },
                 { label: 'General Expenses', qty: '—', rate: '—', amount: formatRs(generalExpensesPaisa) },
@@ -491,24 +547,198 @@ export function ReportsPage() {
         </SquircleButton>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px' }}>
-        <div className="solid-card sq-24" style={{ padding: '16px' }}>
-          <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Sales Revenue</div>
-          <div className="amount-display" style={{ fontSize: '24px', marginTop: '6px' }}>{formatRs(totalSalesPaisa)}</div>
-        </div>
-        <div className="solid-card sq-24" style={{ padding: '16px' }}>
-          <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Gross Profit</div>
-          <div className="amount-display" style={{ fontSize: '24px', marginTop: '6px', color: 'var(--status-success)' }}>{formatRs(grossProfitPaisa)}</div>
-        </div>
-        <div className="solid-card sq-24" style={{ padding: '16px' }}>
-          <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Net Profit (after expenses)</div>
-          <div className="amount-display" style={{ fontSize: '24px', marginTop: '6px', color: netProfitPaisa >= 0 ? 'var(--status-success)' : 'var(--status-danger)' }}>{formatRs(netProfitPaisa)}</div>
-        </div>
-        <div className="solid-card sq-24" style={{ padding: '16px' }}>
-          <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Net Barhoti / Stock Value</div>
-          <div className="amount-display" style={{ fontSize: '20px', marginTop: '6px' }}>+{formatMeters(totalBarhotiCm)} · {formatRs(totalStockValuePaisa)}</div>
-        </div>
+      {/* Report Tabs */}
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+        {tabs.map((tb) => (
+          <SquircleButton
+            key={tb.id}
+            variant={tab === tb.id ? 'primary' : 'glass'}
+            size="sm"
+            radius={12}
+            onClick={() => setTab(tb.id)}
+          >
+            {tb.label}
+          </SquircleButton>
+        ))}
       </div>
+
+      {tab === 'pnl' ? (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px' }}>
+          <div className="solid-card sq-24" style={{ padding: '16px' }}>
+            <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Sales Revenue</div>
+            <div className="amount-display" style={{ fontSize: '24px', marginTop: '6px' }}>{formatRs(totalSalesPaisa)}</div>
+          </div>
+          <div className="solid-card sq-24" style={{ padding: '16px' }}>
+            <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Gross Profit</div>
+            <div className="amount-display" style={{ fontSize: '24px', marginTop: '6px', color: 'var(--status-success)' }}>{formatRs(grossProfitPaisa)}</div>
+          </div>
+          <div className="solid-card sq-24" style={{ padding: '16px' }}>
+            <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Net Profit (after expenses)</div>
+            <div className="amount-display" style={{ fontSize: '24px', marginTop: '6px', color: netProfitPaisa >= 0 ? 'var(--status-success)' : 'var(--status-danger)' }}>{formatRs(netProfitPaisa)}</div>
+          </div>
+          <div className="solid-card sq-24" style={{ padding: '16px' }}>
+            <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Net Barhoti / Stock Value</div>
+            <div className="amount-display" style={{ fontSize: '20px', marginTop: '6px' }}>+{formatMeters(totalBarhotiCm)} · {formatRs(totalStockValuePaisa)}</div>
+          </div>
+        </div>
+      ) : null}
+
+      {tab === 'bought' ? (
+        <div className="solid-card sq-24" style={{ padding: '18px', overflowX: 'auto' }}>
+          <table className="ltr-numerals" style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
+            <thead>
+              <tr style={{ borderBottom: '1px solid var(--border-default)', color: 'var(--text-muted)' }}>
+                <th style={{ padding: '8px', textAlign: 'start' }}>Serial</th>
+                <th style={{ padding: '8px', textAlign: 'start' }}>Date</th>
+                <th style={{ padding: '8px', textAlign: 'start' }}>Lot</th>
+                <th style={{ padding: '8px', textAlign: 'end' }}>Meters</th>
+                <th style={{ padding: '8px', textAlign: 'end' }}>Cost</th>
+              </tr>
+            </thead>
+            <tbody>
+              {purchases.map((p) => {
+                const lot = state.lots.find((l) => l.id === p.lotId);
+                return (
+                  <tr key={p.id} style={{ borderBottom: '1px solid var(--border-default)' }}>
+                    <td dir="ltr" style={{ padding: '8px', fontWeight: 700 }}>{p.serialNo}</td>
+                    <td dir="ltr" style={{ padding: '8px' }}>{p.date}</td>
+                    <td style={{ padding: '8px' }}>{lot?.lotCode}</td>
+                    <td dir="ltr" style={{ padding: '8px', textAlign: 'end' }}>{formatMeters(p.outputQty)}</td>
+                    <td dir="ltr" style={{ padding: '8px', textAlign: 'end', fontWeight: 700 }}>{formatRs(p.costPaisa)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+
+      {tab === 'sold' ? (
+        <div className="solid-card sq-24" style={{ padding: '18px', overflowX: 'auto' }}>
+          <table className="ltr-numerals" style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
+            <thead>
+              <tr style={{ borderBottom: '1px solid var(--border-default)', color: 'var(--text-muted)' }}>
+                <th style={{ padding: '8px', textAlign: 'start' }}>Serial</th>
+                <th style={{ padding: '8px', textAlign: 'start' }}>Channel</th>
+                <th style={{ padding: '8px', textAlign: 'end' }}>Qty</th>
+                <th style={{ padding: '8px', textAlign: 'end' }}>Revenue</th>
+              </tr>
+            </thead>
+            <tbody>
+              {activeSales.map((s) => (
+                <tr key={s.id} style={{ borderBottom: '1px solid var(--border-default)' }}>
+                  <td dir="ltr" style={{ padding: '8px', fontWeight: 700 }}>{s.serialNo}</td>
+                  <td style={{ padding: '8px' }}>{s.channel}</td>
+                  <td dir="ltr" style={{ padding: '8px', textAlign: 'end' }}>{s.itemKind === 'suit' ? `${s.quantity} suits` : formatMeters(s.quantity)}</td>
+                  <td dir="ltr" style={{ padding: '8px', textAlign: 'end', fontWeight: 700 }}>{formatRs(s.totalPaisa)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+
+      {tab === 'sent_dyeing' ? (
+        <div className="solid-card sq-24" style={{ padding: '18px', overflowX: 'auto' }}>
+          <table className="ltr-numerals" style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
+            <thead>
+              <tr style={{ borderBottom: '1px solid var(--border-default)', color: 'var(--text-muted)' }}>
+                <th style={{ padding: '8px', textAlign: 'start' }}>Challan</th>
+                <th style={{ padding: '8px', textAlign: 'start' }}>Dyer</th>
+                <th style={{ padding: '8px', textAlign: 'end' }}>Sent</th>
+                <th style={{ padding: '8px', textAlign: 'end' }}>Pending</th>
+              </tr>
+            </thead>
+            <tbody>
+              {dyeingIssued.map((c) => (
+                <tr key={c.id} style={{ borderBottom: '1px solid var(--border-default)' }}>
+                  <td dir="ltr" style={{ padding: '8px', fontWeight: 700 }}>{c.issSerial}</td>
+                  <td style={{ padding: '8px' }}>{state.parties.find((p) => p.id === c.partyId)?.name}</td>
+                  <td dir="ltr" style={{ padding: '8px', textAlign: 'end' }}>{formatMeters(c.sentQty)}</td>
+                  <td dir="ltr" style={{ padding: '8px', textAlign: 'end', fontWeight: 700 }}>{formatMeters(c.sentQty - c.receivedQty)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+
+      {tab === 'rcv_dyeing' ? (
+        <div className="solid-card sq-24" style={{ padding: '18px', overflowX: 'auto' }}>
+          <table className="ltr-numerals" style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
+            <thead>
+              <tr style={{ borderBottom: '1px solid var(--border-default)', color: 'var(--text-muted)' }}>
+                <th style={{ padding: '8px', textAlign: 'start' }}>Slip</th>
+                <th style={{ padding: '8px', textAlign: 'start' }}>Dyer</th>
+                <th style={{ padding: '8px', textAlign: 'end' }}>Received</th>
+                <th style={{ padding: '8px', textAlign: 'end' }}>Dyeing Cost</th>
+              </tr>
+            </thead>
+            <tbody>
+              {dyeingReceived.map((r) => (
+                <tr key={r.id} style={{ borderBottom: '1px solid var(--border-default)' }}>
+                  <td dir="ltr" style={{ padding: '8px', fontWeight: 700 }}>{r.serialNo}</td>
+                  <td style={{ padding: '8px' }}>{state.parties.find((p) => p.id === r.partyId)?.name}</td>
+                  <td dir="ltr" style={{ padding: '8px', textAlign: 'end' }}>{formatMeters(r.outputQty)}</td>
+                  <td dir="ltr" style={{ padding: '8px', textAlign: 'end', fontWeight: 700 }}>{formatRs(r.costPaisa)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+
+      {tab === 'waste_barhoti' ? (
+        <div className="solid-card sq-24" style={{ padding: '18px', overflowX: 'auto' }}>
+          <table className="ltr-numerals" style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
+            <thead>
+              <tr style={{ borderBottom: '1px solid var(--border-default)', color: 'var(--text-muted)' }}>
+                <th style={{ padding: '8px', textAlign: 'start' }}>Job</th>
+                <th style={{ padding: '8px', textAlign: 'end' }}>Input</th>
+                <th style={{ padding: '8px', textAlign: 'end' }}>Output</th>
+                <th style={{ padding: '8px', textAlign: 'end' }}>Barhoti / Waste</th>
+              </tr>
+            </thead>
+            <tbody>
+              {pressingDocs.map((d) => (
+                <tr key={d.id} style={{ borderBottom: '1px solid var(--border-default)' }}>
+                  <td dir="ltr" style={{ padding: '8px', fontWeight: 700 }}>{d.serialNo}</td>
+                  <td dir="ltr" style={{ padding: '8px', textAlign: 'end' }}>{formatMeters(d.inputQty)}</td>
+                  <td dir="ltr" style={{ padding: '8px', textAlign: 'end' }}>{formatMeters(d.outputQty)}</td>
+                  <td dir="ltr" style={{ padding: '8px', textAlign: 'end', fontWeight: 700, color: d.barhotiCm >= 0 ? 'var(--status-success)' : 'var(--status-danger)' }}>
+                    {d.barhotiCm >= 0 ? `+${formatMeters(d.barhotiCm)}` : `-${formatMeters(Math.abs(d.barhotiCm))}`}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+
+      {tab === 'stock' ? (
+        <div className="solid-card sq-24" style={{ padding: '18px', overflowX: 'auto' }}>
+          <table className="ltr-numerals" style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
+            <thead>
+              <tr style={{ borderBottom: '1px solid var(--border-default)', color: 'var(--text-muted)' }}>
+                <th style={{ padding: '8px', textAlign: 'start' }}>Roll ID</th>
+                <th style={{ padding: '8px', textAlign: 'start' }}>Stage</th>
+                <th style={{ padding: '8px', textAlign: 'end' }}>Qty</th>
+                <th style={{ padding: '8px', textAlign: 'end' }}>Stock Value</th>
+              </tr>
+            </thead>
+            <tbody>
+              {stockRolls.map((r) => (
+                <tr key={r.id} style={{ borderBottom: '1px solid var(--border-default)' }}>
+                  <td dir="ltr" style={{ padding: '8px', fontWeight: 700 }}>{r.rollCode}</td>
+                  <td style={{ padding: '8px' }}>{r.stage}</td>
+                  <td dir="ltr" style={{ padding: '8px', textAlign: 'end' }}>{r.suitsCount > 0 ? `${r.suitsCount} suits` : formatMeters(r.metersCm)}</td>
+                  <td dir="ltr" style={{ padding: '8px', textAlign: 'end', fontWeight: 700 }}>{formatRs(r.costPaisa)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
 
       <PrintableDocumentModal doc={printDoc} onClose={() => setPrintDoc(null)} />
     </div>
