@@ -41,11 +41,7 @@ const TOKEN_STORAGE_KEY = 'lom_cf_session_token';
 const apiBase = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, '') ?? '';
 
 export function isApiConfigured(): boolean {
-  if (apiBase && !apiBase.includes('YOUR_SUBDOMAIN')) return true;
-  if (typeof window !== 'undefined' && window.location.protocol === 'https:') {
-    return true;
-  }
-  return false;
+  return Boolean(apiBase && !apiBase.includes('YOUR_SUBDOMAIN'));
 }
 
 export function getStoredSessionToken(): string | null {

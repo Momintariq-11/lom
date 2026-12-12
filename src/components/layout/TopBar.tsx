@@ -6,9 +6,11 @@ import { SquircleButton } from '../ui/SquircleButton';
 interface TopBarProps {
   companyName: string;
   companyCity: string;
+  role: 'admin' | 'employee';
   roleLabel: string;
   isOffline: boolean;
   alertCount: number;
+  onTogglePreviewRole: () => void;
   onOpenMobileMenu: () => void;
   onOpenAlerts: () => void;
   onNewSale: () => void;
@@ -17,9 +19,11 @@ interface TopBarProps {
 export function TopBar({
   companyName,
   companyCity,
+  role,
   roleLabel,
   isOffline,
   alertCount,
+  onTogglePreviewRole,
   onOpenMobileMenu,
   onOpenAlerts,
   onNewSale,
@@ -96,18 +100,24 @@ export function TopBar({
             <span style={{ color: 'var(--text-muted)', fontWeight: 500 }}>· {companyCity}</span>
           </span>
 
-          <span
+          <button
+            type="button"
+            onClick={onTogglePreviewRole}
+            data-testid="topbar-role-toggle"
+            title="Switch Admin / Staff preview"
             className="sq-12"
             style={{
-              padding: '4px 10px',
+              padding: '5px 10px',
               fontSize: '11.5px',
               fontWeight: 700,
-              background: 'var(--status-success-bg)',
-              color: 'var(--status-success)',
+              border: '1px solid var(--border-default)',
+              cursor: 'pointer',
+              background: role === 'admin' ? 'var(--status-success-bg)' : 'var(--status-info-bg)',
+              color: role === 'admin' ? 'var(--status-success)' : 'var(--status-info)',
             }}
           >
-            {roleLabel}
-          </span>
+            {roleLabel} ⇄
+          </button>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>

@@ -59,9 +59,9 @@ export function App() {
   const reduced = useReducedMotion();
 
   const initialRole = (() => {
-    if (typeof sessionStorage === 'undefined') return null;
+    if (typeof sessionStorage === 'undefined') return 'admin' as const;
     const saved = sessionStorage.getItem(SESSION_ROLE_KEY);
-    return saved === 'admin' || saved === 'employee' ? saved : null;
+    return saved === 'admin' || saved === 'employee' ? saved : ('admin' as const);
   })();
 
   const [role, setRole] = useState<'admin' | 'employee' | null>(initialRole);

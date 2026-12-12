@@ -111,9 +111,11 @@ export function AppShell({
         <TopBar
           companyName="LOM"
           companyCity={t('appTagline')}
+          role={user.role}
           roleLabel={user.role === 'admin' ? t('roleAdmin') : t('roleEmployee')}
           isOffline={isOffline}
           alertCount={3}
+          onTogglePreviewRole={() => onSwitchPreviewRole(user.role === 'admin' ? 'employee' : 'admin')}
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
           onOpenAlerts={() => setAlertsOpen((v) => !v)}
           onNewSale={() => onSelectPage('sales')}
