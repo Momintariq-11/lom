@@ -17,15 +17,30 @@ export function LedgersPage({ user }: { user: PreviewUser }) {
   const [partyId, setPartyId] = useState(state.parties[0]?.id ?? '');
   const [amountRs, setAmountRs] = useState('10000');
   const [notes, setNotes] = useState('');
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
   const [msg, setMsg] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
   const [printDoc, setPrintDoc] = useState<PrintableDocumentData | null>(null);
 
-  const rows = state.ledger.filter((l) => l.status === 'active' && l.accountKey === accountKey);
+  const rows = state.ledger.filter(
+    (l) =>
+      l.status === 'active' &&
+      l.accountKey === accountKey &&
+      (!fromDate || l.date >= fromDate) &&
+      (!toDate || l.date <= toDate),
+  );
   let running = 0;
   const rowsWithBalance = rows.map((r) => {
     running += r.debitPaisa - r.creditPaisa;
     return { ...r, runningBalancePaisa: running };
   });
+
+  const receivables = state.parties
+    .map((p) => ({ party: p, bal: getAccountBalancePaisa(state, `party:${p.id}`) }))
+    .filter((x) => x.bal > 0);
+  const payables = state.parties
+    .map((p) => ({ party: p, bal: getAccountBalancePaisa(state, `party:${p.id}`) }))
+    .filter((x) => x.bal < 0);
 
   const handlePayment = (e: FormEvent) => {
     e.preventDefault();
@@ -161,6 +176,16 @@ export function LedgersPage({ user }: { user: PreviewUser }) {
               </option>
             ))}
           </select>
+
+          <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+            <input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} aria-label="From date" className="sq-12" style={{ padding: '7px 10px', border: '1px solid var(--border-default)', fontSize: '12.5px' }} />
+            <input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} aria-label="To date" className="sq-12" style={{ padding: '7px 10px', border: '1px solid var(--border-default)', fontSize: '12.5px' }} />
+            {(fromDate || toDate) ? (
+              <SquircleButton variant="glass" size="sm" radius={8} onClick={() => { setFromDate(''); setToDate(''); }}>
+                Clear
+              </SquircleButton>
+            ) : null}
+          </div>
         </div>
 
         <div style={{ overflowX: 'auto' }}>
@@ -188,6 +213,71 @@ export function LedgersPage({ user }: { user: PreviewUser }) {
               ))}
             </tbody>
           </table>
+        </div>
+      </div>
+
+      {/* Receivables & Payables with 1-click partial payment */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '16px' }}>
+        <div className="solid-card sq-24" style={{ padding: '16px' }}>
+          <h2 className="font-display" style={{ margin: '0 0 10px 0', fontSize: '15px', color: 'var(--status-success)' }}>
+            Receivables ({receivables.length})
+          </h2>
+          {receivables.length === 0 ? (
+            <div style={{ fontSize: '12.5px', color: 'var(--text-muted)' }}>No pending receivables.</div>
+          ) : (
+            receivables.map(({ party, bal }) => (
+              <div key={party.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 0', borderBottom: '1px solid var(--border-default)', fontSize: '13px' }}>
+                <div>
+                  <div style={{ fontWeight: 700 }}>{party.name}</div>
+                  <div dir="ltr" style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{formatRs(bal)}</div>
+                </div>
+                <SquircleButton
+                  variant="glass"
+                  size="sm"
+                  radius={8}
+                  onClick={() => {
+                    setDirection('in');
+                    setPartyId(party.id);
+                    setAmountRs(String(Math.round(bal / 100)));
+                    setAccountKey(`party:${party.id}`);
+                  }}
+                >
+                  Receive
+                </SquircleButton>
+              </div>
+            ))
+          )}
+        </div>
+
+        <div className="solid-card sq-24" style={{ padding: '16px' }}>
+          <h2 className="font-display" style={{ margin: '0 0 10px 0', fontSize: '15px', color: 'var(--accent-rust)' }}>
+            Payables ({payables.length})
+          </h2>
+          {payables.length === 0 ? (
+            <div style={{ fontSize: '12.5px', color: 'var(--text-muted)' }}>No pending payables.</div>
+          ) : (
+            payables.map(({ party, bal }) => (
+              <div key={party.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 0', borderBottom: '1px solid var(--border-default)', fontSize: '13px' }}>
+                <div>
+                  <div style={{ fontWeight: 700 }}>{party.name}</div>
+                  <div dir="ltr" style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{formatRs(Math.abs(bal))}</div>
+                </div>
+                <SquircleButton
+                  variant="glass"
+                  size="sm"
+                  radius={8}
+                  onClick={() => {
+                    setDirection('out');
+                    setPartyId(party.id);
+                    setAmountRs(String(Math.round(Math.abs(bal) / 100)));
+                    setAccountKey(`party:${party.id}`);
+                  }}
+                >
+                  Pay
+                </SquircleButton>
+              </div>
+            ))
+          )}
         </div>
       </div>
 

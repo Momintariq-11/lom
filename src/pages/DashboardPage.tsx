@@ -23,6 +23,8 @@ import { MetalWalletStack } from '../components/ui/MetalWalletStack';
 import { SquircleButton } from '../components/ui/SquircleButton';
 import { StatCard } from '../components/ui/StatCard';
 import type { PageId } from '../config/navigation';
+import { getAccountBalancePaisa } from '../lib/factoryEngine';
+import { useFactoryStore } from '../lib/factoryStore';
 import { useI18n } from '../i18n';
 import { formatBasisPoints, formatMeters, formatRs, formatRsAmountOnly } from '../lib/format';
 import { FADE_QUICK, SPRING_FAST } from '../lib/motion';
@@ -96,20 +98,46 @@ const RECENT_INVOICES = [
 export function DashboardPage({ user, onNavigate }: DashboardPageProps) {
   const { t, lang } = useI18n();
   const reduced = useReducedMotion();
+  const { state } = useFactoryStore();
   const [receiptOpen, setReceiptOpen] = useState(false);
 
   const canSeeCost = user.role === 'admin' || user.flags.can_see_cost_profit;
   const canSeeLedgers = user.role === 'admin' || user.flags.can_see_ledgers;
 
+  const activeSales = state.sales.filter((s) => s.status === 'active');
+  const todaySalesPaisa = activeSales.reduce((acc, s) => acc + s.totalPaisa, 0);
+  const totalCogsPaisa = activeSales.reduce(
+    (acc, s) => acc + (s.itemKind === 'suit' ? s.unitCostPaisa * s.quantity : Math.round((s.unitCostPaisa * s.quantity) / 100)),
+    0,
+  );
+  const profitPaisa = todaySalesPaisa - totalCogsPaisa;
+  const marginBp = todaySalesPaisa > 0 ? Math.round((profitPaisa / todaySalesPaisa) * 10000) : 0;
+  const markupBp = totalCogsPaisa > 0 ? Math.round((profitPaisa / totalCogsPaisa) * 10000) : 0;
+
+  const cashPaisa = getAccountBalancePaisa(state, 'cash');
+  const bankPaisa = getAccountBalancePaisa(state, 'bank');
+  const partyBalances = state.parties.map((p) => getAccountBalancePaisa(state, `party:${p.id}`));
+  const receivablePaisa = partyBalances.filter((b) => b > 0).reduce((a, b) => a + b, 0);
+  const payablePaisa = partyBalances.filter((b) => b < 0).reduce((a, b) => a + Math.abs(b), 0);
+
+  const clothAtStagesCm = state.rolls.reduce((acc, r) => acc + r.metersCm, 0);
+  const pendingDyersCm = state.challans
+    .filter((c) => c.stage === 'dyeing' && (c.status === 'open' || c.status === 'partial'))
+    .reduce((acc, c) => acc + (c.sentQty - c.receivedQty), 0);
+  const suitsReadyCount = state.rolls.reduce((acc, r) => acc + r.suitsCount, 0);
+
+  const stageMeters = (stageId: string) =>
+    state.rolls.filter((r) => r.stage === stageId).reduce((acc, r) => acc + r.metersCm, 0);
+
   const stageStrip = [
-    { key: 'stageGreyCloth' as const, valueCm: 42_000, color: 'var(--stage-grey-cloth)' },
-    { key: 'stageKnitting' as const, valueCm: 18_000, color: 'var(--stage-knitting)' },
-    { key: 'stageDyeing' as const, valueCm: 50_000, color: 'var(--stage-dyeing)' },
-    { key: 'stageReceivedDyeing' as const, valueCm: 24_000, color: 'var(--stage-received-dyeing)' },
-    { key: 'stagePressing' as const, valueCm: 36_000, color: 'var(--stage-pressing)' },
-    { key: 'stageCutting' as const, valueCm: 60_000, color: 'var(--stage-cutting)' },
-    { key: 'stagePackaging' as const, valueCm: 15_000, color: 'var(--stage-packaging)' },
-    { key: 'stageReadySold' as const, valueCm: 100_000, color: 'var(--stage-ready)' },
+    { key: 'stageGreyCloth' as const, valueCm: stageMeters('grey_cloth'), color: 'var(--stage-grey-cloth)' },
+    { key: 'stageKnitting' as const, valueCm: stageMeters('knitting'), color: 'var(--stage-knitting)' },
+    { key: 'stageDyeing' as const, valueCm: pendingDyersCm, color: 'var(--stage-dyeing)' },
+    { key: 'stageReceivedDyeing' as const, valueCm: stageMeters('received_dyeing'), color: 'var(--stage-received-dyeing)' },
+    { key: 'stagePressing' as const, valueCm: stageMeters('pressing'), color: 'var(--stage-pressing)' },
+    { key: 'stageCutting' as const, valueCm: stageMeters('cutting'), color: 'var(--stage-cutting)' },
+    { key: 'stagePackaging' as const, valueCm: stageMeters('packaging'), color: 'var(--stage-packaging)' },
+    { key: 'stageReadySold' as const, valueCm: stageMeters('ready_sold'), color: 'var(--stage-ready)' },
   ];
 
   return (
@@ -147,7 +175,7 @@ export function DashboardPage({ user, onNavigate }: DashboardPageProps) {
               }}
             >
               <span style={{ fontSize: 'clamp(16px, 1.8vw, 24px)', color: 'var(--text-muted)', marginInlineEnd: '8px' }}>Rs</span>
-              <AnimatedNumber value={41_500_000} formatter={formatRsAmountOnly} />
+              <AnimatedNumber value={todaySalesPaisa} formatter={formatRsAmountOnly} />
             </div>
             <div style={{ fontSize: '12.5px', color: 'var(--text-muted)', marginTop: '4px' }}>
               {t('todaySalesLabel')}
@@ -191,9 +219,9 @@ export function DashboardPage({ user, onNavigate }: DashboardPageProps) {
 
         {/* Stacked 3 Metal Cards */}
         <MetalWalletStack
-          receivablePaisa={5_000_000}
-          bankPaisa={21_000_000}
-          cashPaisa={8_150_000}
+          receivablePaisa={receivablePaisa}
+          bankPaisa={bankPaisa}
+          cashPaisa={cashPaisa}
           canSeeLedgers={canSeeLedgers}
           onOpenLedgers={() => onNavigate('ledgers')}
         />
@@ -209,7 +237,7 @@ export function DashboardPage({ user, onNavigate }: DashboardPageProps) {
       >
         <StatCard
           title={t('statPayableTitle')}
-          value={canSeeLedgers ? <AnimatedNumber value={3_800_000} formatter={formatRs} /> : '—'}
+          value={canSeeLedgers ? <AnimatedNumber value={payablePaisa} formatter={formatRs} /> : '—'}
           subtitle={t('statPayableSub')}
           icon={<Wallet size={16} />}
           toneBg="var(--status-warn-bg)"
@@ -219,7 +247,7 @@ export function DashboardPage({ user, onNavigate }: DashboardPageProps) {
 
         <StatCard
           title={t('statClothStockTitle')}
-          value={<AnimatedNumber value={168_000} formatter={formatMeters} />}
+          value={<AnimatedNumber value={clothAtStagesCm} formatter={formatMeters} />}
           subtitle={t('statClothStockSub')}
           icon={<Boxes size={16} />}
           toneBg="var(--bg-subtle)"
@@ -229,7 +257,7 @@ export function DashboardPage({ user, onNavigate }: DashboardPageProps) {
 
         <StatCard
           title={t('statPendingDyersTitle')}
-          value={<AnimatedNumber value={50_000} formatter={formatMeters} />}
+          value={<AnimatedNumber value={pendingDyersCm} formatter={formatMeters} />}
           subtitle={t('statPendingDyersSub')}
           icon={<Droplets size={16} />}
           toneBg="var(--status-info-bg)"
@@ -241,8 +269,8 @@ export function DashboardPage({ user, onNavigate }: DashboardPageProps) {
         {canSeeCost ? (
           <StatCard
             title={t('statProfitMonthTitle')}
-            value={<AnimatedNumber value={7_500_000} formatter={formatRs} />}
-            subtitle={`${t('fieldMarginPct')} ${formatBasisPoints(1807)} · ${t('fieldMarkupPct')} ${formatBasisPoints(2206)}`}
+            value={<AnimatedNumber value={profitPaisa} formatter={formatRs} />}
+            subtitle={`${t('fieldMarginPct')} ${formatBasisPoints(marginBp)} · ${t('fieldMarkupPct')} ${formatBasisPoints(markupBp)}`}
             icon={<TrendingUp size={16} />}
             toneBg="var(--status-success-bg)"
             toneColor="var(--status-success)"
@@ -252,7 +280,7 @@ export function DashboardPage({ user, onNavigate }: DashboardPageProps) {
         ) : (
           <StatCard
             title={t('statSuitsReadyTitle')}
-            value={<AnimatedNumber value={250} formatter={(n) => `${n}`} />}
+            value={<AnimatedNumber value={suitsReadyCount} formatter={(n) => `${n}`} />}
             subtitle={t('statSuitsReadySub')}
             icon={<PackageCheck size={16} />}
             toneBg="var(--status-success-bg)"
