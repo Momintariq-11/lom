@@ -15,7 +15,7 @@ import {
 } from './factoryEngine';
 import { createSeededFactoryState } from './seedFactoryData';
 
-const STORAGE_KEY = 'lom_factory_state_v1';
+const STORAGE_KEY = 'lom_factory_state_v2';
 const CHANNEL_NAME = 'lom_factory_sync';
 
 interface FactoryStoreValue {

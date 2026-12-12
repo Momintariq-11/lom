@@ -1084,11 +1084,12 @@ export function recordPaymentOrExpense(
     status: 'active',
   });
 
-  if (params.docType === 'PAY' && params.partyId) {
+  if (params.docType === 'PAY') {
+    const contra = params.partyId ? `party:${params.partyId}` : 'capital';
     if (params.direction === 'in') {
-      postDoubleEntry(state, params.date, serialNo, params.notes || 'Payment received', params.accountType, `party:${params.partyId}`, params.amountPaisa);
+      postDoubleEntry(state, params.date, serialNo, params.notes || 'Payment received', params.accountType, contra, params.amountPaisa);
     } else {
-      postDoubleEntry(state, params.date, serialNo, params.notes || 'Payment paid', `party:${params.partyId}`, params.accountType, params.amountPaisa);
+      postDoubleEntry(state, params.date, serialNo, params.notes || 'Payment paid', contra, params.accountType, params.amountPaisa);
     }
   } else {
     postDoubleEntry(
