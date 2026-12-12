@@ -2,7 +2,6 @@ node_modules/
 dist/
 dist-electron/
 release/
-release.nosync/
 .wrangler/
 .env
 .env.local

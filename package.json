@@ -10,7 +10,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "build:electron": "tsc -p tsconfig.electron.json && node scripts/write-electron-pkg.mjs",
-    "desktop:pack:mac": "npm run build && npm run build:electron && electron-builder --mac --arm64",
+    "desktop:pack:mac": "npm run build && npm run build:electron && electron-builder --mac --arm64 --config.directories.output=\"$HOME/LOM-builds\"",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
