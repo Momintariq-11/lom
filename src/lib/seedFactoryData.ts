@@ -203,5 +203,16 @@ export function createSeededFactoryState(): FactoryState {
     date: '2026-12-11',
   });
 
+  // Demo shade codes so the dashboard shows each lot's real colour
+  const demoShades: Record<string, [string, string]> = {
+    'LOT-039': ['EA-F639', '#2f6f5e'],
+    'LOT-040': ['EA-6986', '#8a2d3b'],
+    'LOT-041': ['EA-1204', '#c9b48a'],
+  };
+  for (const lot of s.lots) {
+    const shade = demoShades[lot.lotCode];
+    if (shade) [lot.colorCode, lot.colorHex] = shade;
+  }
+
   return s;
 }

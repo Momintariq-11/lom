@@ -1,5 +1,6 @@
 import { Check, ShieldCheck } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { Banner, Card, DataTable, Num, Page, PageHeader, Row, type BannerMsg } from '../components/ui/PageKit';
 import { NAV_ITEMS, type PageId } from '../config/navigation';
 import { useI18n } from '../i18n';
 import {
@@ -11,11 +12,12 @@ import {
   type ProfileRecord,
 } from '../lib/api';
 import { SquircleButton } from '../components/ui/SquircleButton';
+import { loadPreviewPermissions, savePreviewPermissions } from '../lib/previewPermissions';
 
 const SAMPLE_PROFILES: ProfileRecord[] = [
   {
-    id: '11111111-1111-4111-8111-111111111101',
-    email: 'admin@lom.pk',
+    id: 'usr-admin-1',
+    email: 'hamza.noor@lomtextile.pk',
     full_name: 'Hamza Noor',
     role: 'admin',
     preferred_language: 'en',
@@ -24,11 +26,12 @@ const SAMPLE_PROFILES: ProfileRecord[] = [
     can_see_cost_profit: true,
     can_give_discounts: true,
     can_see_ledgers: true,
+    can_give_wholesale: true,
   },
   {
-    id: '11111111-1111-4111-8111-111111111102',
-    email: 'staff@lom.pk',
-    full_name: 'Tariq Mahmood',
+    id: 'usr-emp-1',
+    email: 'bilal.cashier@lomtextile.pk',
+    full_name: 'Bilal Tariq',
     role: 'employee',
     preferred_language: 'ur',
     is_active: true,
@@ -36,8 +39,12 @@ const SAMPLE_PROFILES: ProfileRecord[] = [
     can_see_cost_profit: false,
     can_give_discounts: false,
     can_see_ledgers: false,
+    can_give_wholesale: false,
   },
 ];
+
+// Preview mode: start from the Admin's last saved ticks for each person
+const withSavedFlags = (p: ProfileRecord): ProfileRecord => (p.role === 'admin' ? p : { ...p, ...loadPreviewPermissions(p.id) });
 
 const DEFAULT_STAFF_PERMS: PagePermissionRow[] = ALL_PERMISSION_PAGES.map((page_key) => ({
   page_key,
@@ -50,8 +57,8 @@ const DEFAULT_STAFF_PERMS: PagePermissionRow[] = ALL_PERMISSION_PAGES.map((page_
 const SAMPLE_AUDIT_LOGS: AuditLogRecord[] = [
   {
     id: 1,
-    actor_id: '11111111-1111-4111-8111-111111111102',
-    actor_name: 'Tariq Mahmood',
+    actor_id: 'usr-emp-1',
+    actor_name: 'Bilal Tariq',
     action: 'added',
     table_name: 'sales',
     record_id: 'SAL-0018',
@@ -63,8 +70,8 @@ const SAMPLE_AUDIT_LOGS: AuditLogRecord[] = [
   },
   {
     id: 2,
-    actor_id: '11111111-1111-4111-8111-111111111102',
-    actor_name: 'Tariq Mahmood',
+    actor_id: 'usr-emp-1',
+    actor_name: 'Bilal Tariq',
     action: 'edited',
     table_name: 'sales',
     record_id: 'SAL-0017',
@@ -76,8 +83,8 @@ const SAMPLE_AUDIT_LOGS: AuditLogRecord[] = [
   },
   {
     id: 3,
-    actor_id: '11111111-1111-4111-8111-111111111102',
-    actor_name: 'Tariq Mahmood',
+    actor_id: 'usr-emp-1',
+    actor_name: 'Bilal Tariq',
     action: 'cancelled',
     table_name: 'sales',
     record_id: 'SAL-0016',
@@ -107,13 +114,13 @@ export function UsersAccessPage() {
   const { t } = useI18n();
   const apiLive = isApiConfigured();
 
-  const [profiles, setProfiles] = useState<ProfileRecord[]>(SAMPLE_PROFILES);
+  const [profiles, setProfiles] = useState<ProfileRecord[]>(() => SAMPLE_PROFILES.map(withSavedFlags));
   const [selectedId, setSelectedId] = useState<string>(SAMPLE_PROFILES[1].id);
   const [permsByUser, setPermsByUser] = useState<Record<string, PagePermissionRow[]>>({
     [SAMPLE_PROFILES[1].id]: DEFAULT_STAFF_PERMS,
   });
   const [auditLogs, setAuditLogs] = useState<AuditLogRecord[]>(SAMPLE_AUDIT_LOGS);
-  const [statusMsg, setStatusMsg] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
+  const [statusMsg, setStatusMsg] = useState<BannerMsg>(null);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -164,7 +171,7 @@ export function UsersAccessPage() {
   });
 
   const updateSelectedFlag = (
-    key: 'is_active' | 'can_see_cost_profit' | 'can_give_discounts' | 'can_see_ledgers',
+    key: 'is_active' | 'can_see_cost_profit' | 'can_give_discounts' | 'can_see_ledgers' | 'can_give_wholesale',
     value: boolean,
   ) => {
     if (!selectedProfile) return;
@@ -193,21 +200,29 @@ export function UsersAccessPage() {
             can_see_cost_profit: selectedProfile.can_see_cost_profit,
             can_give_discounts: selectedProfile.can_give_discounts,
             can_see_ledgers: selectedProfile.can_see_ledgers,
+            can_give_wholesale: Boolean(selectedProfile.can_give_wholesale),
             permissions: currentPerms,
           }),
         });
         setSaving(false);
       } catch (err) {
         setSaving(false);
-        setStatusMsg({ tone: 'err', text: err instanceof Error ? err.message : 'Save failed' });
+        setStatusMsg({ tone: 'err', text: err instanceof Error ? err.message : t('errSaveFailed') });
         return;
       }
     } else {
       setSaving(false);
+      savePreviewPermissions(selectedProfile.id, {
+        is_active: selectedProfile.is_active,
+        can_see_cost_profit: selectedProfile.can_see_cost_profit,
+        can_give_discounts: selectedProfile.can_give_discounts,
+        can_see_ledgers: selectedProfile.can_see_ledgers,
+        can_give_wholesale: Boolean(selectedProfile.can_give_wholesale),
+      });
       setAuditLogs((prev) => [
         {
           id: Date.now(),
-          actor_id: '11111111-1111-4111-8111-111111111101',
+          actor_id: 'usr-admin-1',
           actor_name: 'Hamza Noor',
           action: 'edited',
           table_name: 'profiles',
@@ -219,6 +234,7 @@ export function UsersAccessPage() {
             active: selectedProfile.is_active,
             cost: selectedProfile.can_see_cost_profit,
             ledgers: selectedProfile.can_see_ledgers,
+            wholesale: Boolean(selectedProfile.can_give_wholesale),
           },
           created_at: new Date().toISOString(),
         },
@@ -226,7 +242,7 @@ export function UsersAccessPage() {
       ]);
     }
 
-    setStatusMsg({ tone: 'ok', text: `${selectedProfile.full_name} — saved.` });
+    setStatusMsg({ tone: 'ok', text: t('msgUserSaved', { name: selectedProfile.full_name }) });
   };
 
   const activeCount = profiles.filter((p) => p.is_active).length;
@@ -243,110 +259,49 @@ export function UsersAccessPage() {
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-      {/* Header card: View-only user roster count (developer provisions users in DB) */}
-      <div
-        className="solid-card sq-24"
-        style={{
-          padding: '20px',
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          gap: '12px',
-          flexWrap: 'wrap',
-        }}
-      >
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <ShieldCheck size={18} style={{ color: 'var(--brand-green)' }} />
-            <h1 className="font-display" style={{ margin: 0, fontSize: '20px' }}>
-              {t('usersPageTitle')}
-            </h1>
-          </div>
-          <p style={{ margin: '4px 0 0 0', fontSize: '13px', color: 'var(--text-muted)' }}>
-            {t('usersPageSub')}
-          </p>
-        </div>
+    <Page>
+      {/* Header: view-only roster count (developer provisions users in DB) */}
+      <PageHeader
+        title={t('usersPageTitle')}
+        sub={t('usersPageSub')}
+        icon={<ShieldCheck size={18} style={{ color: 'var(--brand-green)' }} />}
+        actions={
+          <>
+            <span className="sq-12 lom-badge" style={{ padding: '8px 12px', fontSize: '12.5px', background: 'var(--status-success-bg)', color: 'var(--status-success)' }}>
+              {t('usersActiveCount', { active: activeCount, total: profiles.length })}
+            </span>
+            <span className="sq-12 lom-muted" style={{ padding: '8px 12px', background: 'var(--bg-subtle)', fontWeight: 600 }}>
+              {t('usersManagedByDevNote')}
+            </span>
+          </>
+        }
+      />
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-          <span
-            className="sq-12 ltr-numerals"
-            style={{
-              padding: '6px 12px',
-              background: 'var(--status-success-bg)',
-              color: 'var(--status-success)',
-              fontSize: '12.5px',
-              fontWeight: 700,
-            }}
-          >
-            {activeCount} / {profiles.length} active
-          </span>
-          <span
-            className="sq-12"
-            style={{
-              padding: '6px 12px',
-              background: 'var(--bg-subtle)',
-              color: 'var(--text-muted)',
-              fontSize: '12px',
-              fontWeight: 600,
-            }}
-          >
-            {t('usersManagedByDevNote')}
-          </span>
-        </div>
-      </div>
+      <Banner msg={statusMsg} />
 
-      {statusMsg ? (
-        <div
-          className="sq-12"
-          style={{
-            padding: '10px 14px',
-            background: statusMsg.tone === 'ok' ? 'var(--status-success-bg)' : 'var(--status-danger-bg)',
-            color: statusMsg.tone === 'ok' ? 'var(--status-success)' : 'var(--status-danger)',
-            fontSize: '13px',
-            fontWeight: 600,
-          }}
-        >
-          {statusMsg.text}
-        </div>
-      ) : null}
-
-      {/* Main 2-column grid: Staff List + Permission Matrix */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '16px' }}>
-        {/* Staff accounts */}
-        <div className="solid-card sq-24" style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+      {/* Staff list + permission matrix (stacks at <= 960px) */}
+      <div className="lom-users-grid">
+        <Card className="lom-stack" style={{ padding: '16px' }}>
+          <h2 className="font-display lom-h2" style={{ margin: 0, fontSize: '13px', color: 'var(--text-muted)' }}>{t('usersListLabel')}</h2>
           {profiles.map((p) => {
             const active = p.id === selectedProfile?.id;
             return (
               <button
                 key={p.id}
                 type="button"
+                aria-pressed={active}
                 onClick={() => setSelectedId(p.id)}
-                className="sq-16"
-                style={{
-                  textAlign: 'start',
-                  padding: '12px 14px',
-                  border: active ? '1.5px solid var(--brand-green)' : '1px solid var(--border-default)',
-                  background: active ? 'var(--bg-subtle)' : 'var(--bg-card)',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  gap: '10px',
-                }}
+                className="sq-16 lom-select-card"
               >
-                <div>
+                <div style={{ minWidth: 0 }}>
                   <div style={{ fontWeight: 700, fontSize: '14px', color: 'var(--text-strong)' }}>{p.full_name}</div>
-                  <div dir="ltr" style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-                    {p.email}
+                  <div className="lom-muted" style={{ fontSize: '12px' }}>
+                    <Num>{p.email}</Num>
                   </div>
                 </div>
                 <span
-                  className="sq-8"
+                  className="sq-8 lom-badge"
                   style={{
-                    padding: '4px 8px',
-                    fontSize: '11px',
-                    fontWeight: 700,
                     background: p.role === 'admin' ? 'var(--status-success-bg)' : 'var(--status-info-bg)',
                     color: p.role === 'admin' ? 'var(--status-success)' : 'var(--status-info)',
                   }}
@@ -356,54 +311,45 @@ export function UsersAccessPage() {
               </button>
             );
           })}
-        </div>
+        </Card>
 
-        {/* Permission Matrix */}
         {selectedProfile ? (
-          <div className="solid-card sq-24" style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: '14px', gridColumn: 'span 2' }}>
+          <Card className="lom-stack" style={{ padding: '16px', gap: '16px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
-              <div>
+              <div style={{ minWidth: 0 }}>
                 <h2 className="font-display" style={{ margin: 0, fontSize: '16px' }}>
                   {selectedProfile.full_name}
                 </h2>
-                <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{selectedProfile.email}</div>
+                <div className="lom-muted" style={{ fontSize: '12px' }}><Num>{selectedProfile.email}</Num></div>
               </div>
 
               {selectedProfile.role !== 'admin' ? (
                 <SquircleButton variant="primary" radius={12} onClick={handleSavePermissions} disabled={saving}>
                   <Check size={14} />
-                  <span>{saving ? '...' : t('saveBtn')}</span>
+                  <span>{saving ? t('savingBtn') : t('saveBtn')}</span>
                 </SquircleButton>
               ) : null}
             </div>
 
-            {/* Sensitivity Switches */}
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
+            {/* Sensitivity switches */}
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
               {(
                 [
                   ['is_active', t('staffActiveLabel')],
                   ['can_see_cost_profit', t('permCostProfit')],
                   ['can_give_discounts', t('permDiscounts')],
                   ['can_see_ledgers', t('permLedgers')],
+                  ['can_give_wholesale', t('permWholesale')],
                 ] as const
               ).map(([flagKey, label]) => (
                 <label
                   key={flagKey}
-                  className="sq-12"
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '8px',
-                    padding: '8px 12px',
-                    background: 'var(--bg-subtle)',
-                    fontSize: '12.5px',
-                    fontWeight: 600,
-                    cursor: selectedProfile.role === 'admin' ? 'not-allowed' : 'pointer',
-                  }}
+                  className="lom-chip sq-12"
+                  style={{ cursor: selectedProfile.role === 'admin' ? 'not-allowed' : 'pointer' }}
                 >
                   <input
                     type="checkbox"
-                    checked={selectedProfile[flagKey]}
+                    checked={Boolean(selectedProfile[flagKey])}
                     disabled={selectedProfile.role === 'admin'}
                     onChange={(e) => updateSelectedFlag(flagKey, e.target.checked)}
                   />
@@ -412,109 +358,84 @@ export function UsersAccessPage() {
               ))}
             </div>
 
-            {/* Per-page View/Add/Edit/Cancel table */}
-            <div style={{ overflowX: 'auto' }}>
-              <table className="ltr-numerals" style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
-                <thead>
-                  <tr style={{ borderBottom: '1px solid var(--border-default)', color: 'var(--text-muted)', textAlign: 'start' }}>
-                    <th style={{ padding: '8px 10px', textAlign: 'start' }}>{t('permScreenCol')}</th>
-                    <th style={{ padding: '8px 10px', textAlign: 'center' }}>{t('permView')}</th>
-                    <th style={{ padding: '8px 10px', textAlign: 'center' }}>{t('permAdd')}</th>
-                    <th style={{ padding: '8px 10px', textAlign: 'center' }}>{t('permEdit')}</th>
-                    <th style={{ padding: '8px 10px', textAlign: 'center' }}>{t('permCancel')}</th>
+            {/* Per-page View / Add / Edit / Cancel matrix */}
+            <DataTable
+              head={
+                <>
+                  <th>{t('permScreenCol')}</th>
+                  <th style={{ textAlign: 'center' }}>{t('permView')}</th>
+                  <th style={{ textAlign: 'center' }}>{t('permAdd')}</th>
+                  <th style={{ textAlign: 'center' }}>{t('permEdit')}</th>
+                  <th style={{ textAlign: 'center' }}>{t('permCancel')}</th>
+                </>
+              }
+            >
+              {currentPerms.map((row) => {
+                const nav = NAV_ITEMS.find((n) => n.id === row.page_key);
+                const isAdmin = selectedProfile.role === 'admin';
+                const screen = nav ? t(nav.labelKey) : row.page_key;
+                return (
+                  <tr key={row.page_key}>
+                    <td style={{ fontWeight: 600 }}>{screen}</td>
+                    {(['can_view', 'can_add', 'can_edit', 'can_cancel'] as const).map((col) => (
+                      <td key={col} style={{ textAlign: 'center' }}>
+                        <input
+                          type="checkbox"
+                          aria-label={`${screen} · ${t(col === 'can_view' ? 'permView' : col === 'can_add' ? 'permAdd' : col === 'can_edit' ? 'permEdit' : 'permCancel')}`}
+                          checked={isAdmin ? true : row[col]}
+                          disabled={isAdmin}
+                          onChange={() => togglePermCell(row.page_key, col)}
+                        />
+                      </td>
+                    ))}
                   </tr>
-                </thead>
-                <tbody>
-                  {currentPerms.map((row) => {
-                    const nav = NAV_ITEMS.find((n) => n.id === row.page_key);
-                    const isAdmin = selectedProfile.role === 'admin';
-                    return (
-                      <tr key={row.page_key} style={{ borderBottom: '1px solid var(--border-default)' }}>
-                        <td style={{ padding: '8px 10px', fontWeight: 600 }}>
-                          {nav ? t(nav.labelKey) : row.page_key}
-                        </td>
-                        {(['can_view', 'can_add', 'can_edit', 'can_cancel'] as const).map((col) => (
-                          <td key={col} style={{ padding: '8px 10px', textAlign: 'center' }}>
-                            <input
-                              type="checkbox"
-                              checked={isAdmin ? true : row[col]}
-                              disabled={isAdmin}
-                              onChange={() => togglePermCell(row.page_key, col)}
-                            />
-                          </td>
-                        ))}
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </div>
+                );
+              })}
+            </DataTable>
+          </Card>
         ) : null}
       </div>
 
-      {/* Admin-only Audit Log: tracks Added, Edited (Previous -> New), and Cancelled (with reason) */}
-      <div className="solid-card sq-24" style={{ padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+      {/* Admin-only audit log: Added, Edited (previous -> new), Cancelled (with reason) */}
+      <Card className="lom-stack">
         <div>
           <h2 className="font-display" style={{ margin: 0, fontSize: '16px' }}>
             {t('auditLogTitle')}
           </h2>
-          <p style={{ margin: '2px 0 0 0', fontSize: '12px', color: 'var(--text-muted)' }}>
-            {t('auditLogSub')}
-          </p>
+          <p className="lom-sub" style={{ fontSize: '12px' }}>{t('auditLogSub')}</p>
         </div>
 
-        <div style={{ overflowX: 'auto' }}>
-          <table className="ltr-numerals" style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12.5px' }}>
-            <thead>
-              <tr style={{ borderBottom: '1px solid var(--border-default)', color: 'var(--text-muted)' }}>
-                <th style={{ padding: '8px 10px', textAlign: 'start' }}>{t('auditAction')}</th>
-                <th style={{ padding: '8px 10px', textAlign: 'start' }}>{t('auditActor')}</th>
-                <th style={{ padding: '8px 10px', textAlign: 'start' }}>{t('auditTarget')}</th>
-                <th style={{ padding: '8px 10px', textAlign: 'start' }}>{t('auditBeforeAfterCol')}</th>
-                <th style={{ padding: '8px 10px', textAlign: 'start' }}>{t('auditReasonCol')}</th>
-                <th style={{ padding: '8px 10px', textAlign: 'start' }}>{t('auditTime')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {auditLogs.map((log) => {
-                const badge = actionStyle(log.action);
-                return (
-                  <tr key={log.id} style={{ borderBottom: '1px solid var(--border-default)' }}>
-                    <td style={{ padding: '8px 10px' }}>
-                      <span
-                        className="sq-8"
-                        style={{
-                          padding: '3px 8px',
-                          fontSize: '11px',
-                          fontWeight: 700,
-                          background: badge.bg,
-                          color: badge.color,
-                        }}
-                      >
-                        {badge.label}
-                      </span>
-                    </td>
-                    <td style={{ padding: '8px 10px', fontWeight: 600 }}>{log.actor_name}</td>
-                    <td dir="ltr" style={{ padding: '8px 10px', fontWeight: 600 }}>
-                      {log.serial_no || log.record_id || log.table_name}
-                    </td>
-                    <td style={{ padding: '8px 10px', color: 'var(--text-body)' }}>
-                      {formatAuditDiff(log.before_data, log.after_data)}
-                    </td>
-                    <td style={{ padding: '8px 10px', color: 'var(--text-body)' }}>
-                      {log.reason || '—'}
-                    </td>
-                    <td dir="ltr" style={{ padding: '8px 10px', color: 'var(--text-muted)' }}>
-                      {new Date(log.created_at).toLocaleString()}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
+        <DataTable
+          head={
+            <>
+              <th>{t('auditAction')}</th>
+              <th>{t('auditActor')}</th>
+              <th>{t('auditTarget')}</th>
+              <th>{t('auditBeforeAfterCol')}</th>
+              <th>{t('auditReasonCol')}</th>
+              <th>{t('auditTime')}</th>
+            </>
+          }
+        >
+          {auditLogs.map((log) => {
+            const badge = actionStyle(log.action);
+            return (
+              <Row key={log.id}>
+                <td>
+                  <span className="sq-8 lom-badge" style={{ background: badge.bg, color: badge.color }}>
+                    {badge.label}
+                  </span>
+                </td>
+                <td style={{ fontWeight: 600 }}>{log.actor_name}</td>
+                <td><Num strong>{log.serial_no || log.record_id || log.table_name}</Num></td>
+                <td style={{ color: 'var(--text-body)' }}>{formatAuditDiff(log.before_data, log.after_data)}</td>
+                <td style={{ color: 'var(--text-body)' }}>{log.reason || '—'}</td>
+                <td style={{ color: 'var(--text-muted)', whiteSpace: 'nowrap' }}><Num>{new Date(log.created_at).toLocaleString()}</Num></td>
+              </Row>
+            );
+          })}
+        </DataTable>
+      </Card>
+    </Page>
   );
 }

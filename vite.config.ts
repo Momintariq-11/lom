@@ -7,5 +7,14 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     sourcemap: false,
+    rollupOptions: {
+      output: {
+        // Long-lived vendor chunks cache across releases and keep the app entry well under 500 kB
+        manualChunks(id) {
+          if (/node_modules\/(react|react-dom|scheduler)\//.test(id)) return 'react';
+          if (/node_modules\/(framer-motion|motion-dom|motion-utils)\//.test(id)) return 'motion';
+        },
+      },
+    },
   },
 });

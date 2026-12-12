@@ -5,7 +5,6 @@ import { NAV_ITEMS, canAccessPage, type PageId } from '../../config/navigation';
 import { useI18n, type LangCode } from '../../i18n';
 import { FADE_QUICK, SPRING_FAST } from '../../lib/motion';
 import { GlassSurface } from '../ui/GlassSurface';
-import { DashboardSkeleton, PageSkeleton } from '../ui/Skeletons';
 import { SquircleButton } from '../ui/SquircleButton';
 import { CommandModal } from './CommandModal';
 import { MobileBar } from './MobileBar';
@@ -20,7 +19,6 @@ interface AppShellProps {
   onSignOut: () => void;
   onPersistLanguage: (lang: LangCode) => void;
   heroFlightActive: boolean;
-  isSkeletonLoading: boolean;
   children: ReactNode;
 }
 
@@ -32,7 +30,6 @@ export function AppShell({
   onSignOut,
   onPersistLanguage,
   heroFlightActive,
-  isSkeletonLoading,
   children,
 }: AppShellProps) {
   const { t, lang, setLang } = useI18n();
@@ -160,28 +157,17 @@ export function AppShell({
           ) : null}
         </AnimatePresence>
 
-        {/* Page Content with Skeleton Loading >= 600ms + 150ms Crossfade */}
+        {/* Page content crossfade; a skeleton only appears (via Suspense) when a page is actually slow to load */}
         <AnimatePresence mode="wait">
-          {isSkeletonLoading ? (
-            <motion.div
-              key="skeleton"
-              initial={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={FADE_QUICK}
-            >
-              {activePage === 'dashboard' ? <DashboardSkeleton /> : <PageSkeleton />}
-            </motion.div>
-          ) : (
-            <motion.div
-              key={activePage}
-              initial={reduced ? { opacity: 0 } : { opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0 }}
-              transition={FADE_QUICK}
-            >
-              {children}
-            </motion.div>
-          )}
+          <motion.div
+            key={activePage}
+            initial={reduced ? { opacity: 0 } : { opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0 }}
+            transition={FADE_QUICK}
+          >
+            {children}
+          </motion.div>
         </AnimatePresence>
       </main>
 

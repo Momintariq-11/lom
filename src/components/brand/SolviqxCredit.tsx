@@ -30,7 +30,8 @@ export function SolviqxCredit({ variant = 'default', align = 'start' }: SolviqxC
         whiteSpace: 'nowrap',
       }}
     >
-      <span style={{ lineHeight: '11px', display: 'inline-block' }}>Engineered by</span>
+      {/* Set in Orbitron to match the SOLVIQX wordmark (same lockup as printed receipts) */}
+      <span className="lom-orbitron" style={{ display: 'inline-block' }}>Engineered by</span>
       {isPrint ? (
         <img
           src={wordmarkSrc}

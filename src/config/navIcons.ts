@@ -1,0 +1,43 @@
+import {
+  BookOpen,
+  ChartColumn,
+  Contact,
+  Factory,
+  Gift,
+  House,
+  PaintBucket,
+  Scissors,
+  Settings,
+  Shirt,
+  ShoppingBag,
+  ShoppingCart,
+  UserCog,
+  Wallet,
+  Warehouse,
+  Layers,
+  TrendingUp,
+  type LucideIcon,
+} from 'lucide-react';
+import type { PageId } from './navigation';
+
+/** Everyday icons people already recognise (house, cart, wallet, khata book…), shared by sidebar, mobile bar and search. */
+export const PAGE_ICON: Record<PageId, LucideIcon> = {
+  dashboard: House,
+  production_board: Factory,
+  knitting: Layers,
+  dyeing: PaintBucket,
+  pressing: Shirt,
+  cutting: Scissors,
+  packaging: Gift,
+  stock: Warehouse,
+  purchases: ShoppingCart,
+  sales: ShoppingBag,
+  parties: Contact,
+  ledgers: BookOpen,
+  expenses: Wallet,
+  costing: TrendingUp,
+  reports: ChartColumn,
+  users: UserCog,
+  settings: Settings,
+  login: House,
+};

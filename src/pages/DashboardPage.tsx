@@ -1,4 +1,3 @@
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   AlertTriangle,
   Barcode,
@@ -11,95 +10,33 @@ import {
   Printer,
   TrendingUp,
   Wallet,
-  X,
 } from 'lucide-react';
 import { useState } from 'react';
-import { LomLogo } from '../components/brand/LomLogo';
-import { SolviqxCredit } from '../components/brand/SolviqxCredit';
 import type { PreviewUser } from '../components/layout/Sidebar';
+import { PrintableDocumentModal, type PrintableDocumentData } from '../components/print/PrintableDocumentModal';
+import { saleStamp, saleToPrintDoc } from '../components/print/saleDoc';
 import { AnimatedNumber } from '../components/ui/AnimatedNumber';
-import { GlassSurface } from '../components/ui/GlassSurface';
 import { MetalWalletStack } from '../components/ui/MetalWalletStack';
 import { SquircleButton } from '../components/ui/SquircleButton';
+import { LotSwatch } from '../components/ui/LotColor';
 import { StatCard } from '../components/ui/StatCard';
 import type { PageId } from '../config/navigation';
+import { STAGES } from '../config/stages';
+import { STAGE_LABEL, STAMP_LABEL } from '../i18n/labels';
 import { getAccountBalancePaisa } from '../lib/factoryEngine';
 import { useFactoryStore } from '../lib/factoryStore';
 import { useI18n } from '../i18n';
 import { formatBasisPoints, formatMeters, formatRs, formatRsAmountOnly } from '../lib/format';
-import { FADE_QUICK, SPRING_FAST } from '../lib/motion';
 
 interface DashboardPageProps {
   user: PreviewUser;
   onNavigate: (page: PageId) => void;
 }
 
-const BOARD_ROWS = [
-  {
-    lotCode: 'LOT-041 · Fine Nylon',
-    party: 'In-House Press · CP Split',
-    detail: '1,000 m -> +100 m barhoti · 400 m open + 600 m CP',
-    stageLabelKey: 'stagePressing' as const,
-    stageColor: 'var(--stage-pressing)',
-    stageOffsetPct: 48,
-    pillWidthPct: 42,
-    tagType: 'barhoti' as const,
-    tagText: '400m + 150 suits',
-  },
-  {
-    lotCode: 'LOT-040 · Nylon Blend',
-    party: 'Bismillah Dyeing',
-    detail: '1,200 m sent -> 500 m pending · repeat #2 shade variation',
-    stageLabelKey: 'stageDyeing' as const,
-    stageColor: 'var(--stage-dyeing)',
-    stageOffsetPct: 24,
-    pillWidthPct: 44,
-    tagType: 'repeat_fault' as const,
-    tagText: '500 m pending',
-  },
-  {
-    lotCode: 'LOT-039 · Cotton Suiting',
-    party: 'Master Tariq Stitching',
-    detail: '900 m pressed to 1,000 m (+11.11% barhoti) · 250 suits sold',
-    stageLabelKey: 'stageReadySold' as const,
-    stageColor: 'var(--stage-ready)',
-    stageOffsetPct: 60,
-    pillWidthPct: 38,
-    tagType: 'ready' as const,
-    tagText: '250 suits · Sold',
-  },
-];
-
-const RECENT_INVOICES = [
-  {
-    id: 'sal-2',
-    serial: 'SAL-00002',
-    customer: 'Sheikh Imran & Sons',
-    channel: 'wholesaler' as const,
-    summary: '200 suits · LOT-039 Cotton Classic',
-    netTotalPaisa: 32_000_000,
-    paidPaisa: 27_000_000,
-    duePaisa: 5_000_000,
-    status: 'part_paid' as const,
-  },
-  {
-    id: 'sal-1',
-    serial: 'SAL-00001',
-    customer: 'Retail Counter',
-    channel: 'shop' as const,
-    summary: '50 suits · LOT-039 Cotton Classic',
-    netTotalPaisa: 9_500_000,
-    paidPaisa: 9_500_000,
-    duePaisa: 0,
-    status: 'paid' as const,
-  },
-];
-
 export function DashboardPage({ user, onNavigate }: DashboardPageProps) {
-  const { t, lang } = useI18n();
-  const reduced = useReducedMotion();
+  const { t } = useI18n();
   const { state } = useFactoryStore();
-  const [receiptOpen, setReceiptOpen] = useState(false);
+  const [printDoc, setPrintDoc] = useState<PrintableDocumentData | null>(null);
 
   const canSeeCost = user.role === 'admin' || user.flags.can_see_cost_profit;
   const canSeeLedgers = user.role === 'admin' || user.flags.can_see_ledgers;
@@ -125,6 +62,56 @@ export function DashboardPage({ user, onNavigate }: DashboardPageProps) {
     .filter((c) => c.stage === 'dyeing' && (c.status === 'open' || c.status === 'partial'))
     .reduce((acc, c) => acc + (c.sentQty - c.receivedQty), 0);
   const suitsReadyCount = state.rolls.reduce((acc, r) => acc + r.suitsCount, 0);
+
+  const activeLots = state.lots.filter((l) => l.status !== 'cancelled');
+  const recentSales = [...state.sales].reverse().slice(0, 5);
+  const latestSale = recentSales.find((sale) => sale.status === 'active') ?? recentSales[0];
+
+  // One row per lot for the board snapshot: where it is now and what it holds, from live records
+  const lotRows = [...activeLots].reverse().slice(0, 4).map((lot) => {
+    const rolls = state.rolls.filter((r) => r.lotId === lot.id);
+    const clothCm = rolls.reduce((a, r) => a + r.metersCm, 0);
+    const suits = rolls.reduce((a, r) => a + r.suitsCount, 0);
+    const openDyeing = state.challans.filter(
+      (c) => c.lotId === lot.id && c.stage === 'dyeing' && (c.status === 'open' || c.status === 'partial'),
+    );
+    const atDyerCm = openDyeing.reduce((a, c) => a + (c.sentQty - c.receivedQty), 0);
+    const dyerName = state.parties.find((p) => p.id === openDyeing[openDyeing.length - 1]?.partyId)?.name ?? '';
+    const barhotiCm = state.stageDocs
+      .filter((d) => d.lotId === lot.id && d.stage === 'pressing' && d.status === 'active')
+      .reduce((a, d) => a + d.barhotiCm, 0);
+    const stockIdx = rolls
+      .filter((r) => r.metersCm > 0 || r.suitsCount > 0 || r.yarnGrams > 0)
+      .map((r) => STAGES.findIndex((st) => st.id === r.stage));
+    if (atDyerCm > 0) stockIdx.push(STAGES.findIndex((st) => st.id === 'dyeing'));
+    const soldOut = stockIdx.length === 0;
+    const stageIdx = soldOut ? STAGES.length - 1 : Math.max(...stockIdx);
+    return {
+      lot,
+      supplier: state.parties.find((p) => p.id === lot.supplierId)?.name ?? '',
+      clothCm,
+      suits,
+      atDyerCm,
+      dyerName,
+      barhotiCm,
+      repeatFault: rolls.some((r) => r.repeatFault),
+      soldOut,
+      stageIdx,
+    };
+  });
+
+  const invoiceView = (sale: (typeof state.sales)[number]) => {
+    const lot = state.lots.find((l) => l.id === sale.lotId);
+    const qty = sale.itemKind === 'suit' ? t('unitSuits', { n: sale.quantity }) : formatMeters(sale.quantity);
+    return {
+      serial: sale.serialNo,
+      customer: state.parties.find((p) => p.id === sale.partyId)?.name ?? '—',
+      summary: [qty, lot?.lotCode, lot?.fabricName].filter(Boolean).join(' · '),
+      netTotalPaisa: sale.totalPaisa,
+      duePaisa: sale.status === 'cancelled' ? 0 : Math.max(0, sale.totalPaisa - sale.paidPaisa),
+      stamp: saleStamp(sale),
+    };
+  };
 
   const stageMeters = (stageId: string) =>
     state.rolls.filter((r) => r.stage === stageId).reduce((acc, r) => acc + r.metersCm, 0);
@@ -191,7 +178,8 @@ export function DashboardPage({ user, onNavigate }: DashboardPageProps) {
             <SquircleButton
               variant="glass"
               radius={12}
-              onClick={() => setReceiptOpen(true)}
+              onClick={() => (latestSale ? setPrintDoc(saleToPrintDoc(latestSale, state, t)) : undefined)}
+              disabled={!latestSale}
               data-testid="dashboard-print-receipt-btn"
             >
               <Printer size={14} />
@@ -262,7 +250,7 @@ export function DashboardPage({ user, onNavigate }: DashboardPageProps) {
           icon={<Droplets size={16} />}
           toneBg="var(--status-info-bg)"
           toneColor="var(--status-info)"
-          valueColor="var(--stage-dyeing)"
+          valueColor="var(--status-info)"
           onClick={() => onNavigate('dyeing')}
         />
 
@@ -296,8 +284,8 @@ export function DashboardPage({ user, onNavigate }: DashboardPageProps) {
           <h2 className="font-display" style={{ margin: 0, fontSize: '15px' }}>
             {t('stageBreakdownTitle')}
           </h2>
-          <span style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>
-            LOT-039 · LOT-040 · LOT-041
+          <span className="ltr-numerals" style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>
+            {activeLots.map((l) => l.lotCode).join(' · ')}
           </span>
         </div>
 
@@ -340,69 +328,58 @@ export function DashboardPage({ user, onNavigate }: DashboardPageProps) {
           </SquircleButton>
         </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-          {BOARD_ROWS.map((row) => (
-            <div
-              key={row.lotCode}
-              className="sq-16"
-              style={{
-                padding: '12px',
-                background: 'var(--bg-subtle)',
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-                gap: '12px',
-                alignItems: 'center',
-                overflow: 'hidden',
-              }}
-            >
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                  <span className="sq-4" style={{ width: '8px', height: '8px', background: row.stageColor }} />
-                  <strong dir="ltr" style={{ fontSize: '13.5px' }}>{row.lotCode}</strong>
-                  <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>· {row.party}</span>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+          {lotRows.map((row) => {
+            const stage = STAGES[row.stageIdx];
+            return (
+              <div key={row.lot.id} className="sq-16 lom-lot-row">
+                <div className="lom-lot-head">
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
+                    {row.lot.colorHex ? (
+                      <span className="lom-lot-shade">
+                        <LotSwatch lot={row.lot} size={28} />
+                        <span className="ltr-numerals">{row.lot.colorCode}</span>
+                      </span>
+                    ) : null}
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                        <strong className="ltr-numerals" style={{ fontSize: '14px' }}>{row.lot.lotCode}</strong>
+                        <span style={{ fontSize: '13px', color: 'var(--text-body)' }}>{row.lot.fabricName}</span>
+                      </div>
+                      {row.supplier ? <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{row.supplier}</div> : null}
+                    </div>
+                  </div>
                 </div>
-                <div dir="ltr" style={{ fontSize: '12px', color: 'var(--text-body)', marginTop: '4px' }}>
-                  {row.detail}
-                </div>
-              </div>
 
-              {/* Timeline track advancing along reading direction (mirrored in RTL) */}
-              <div style={{ position: 'relative', height: '38px', background: 'var(--bg-card)', border: '1px solid var(--border-default)' }} className="sq-12">
-                <motion.div
-                  initial={reduced ? false : { scaleX: 0.7, opacity: 0.5 }}
-                  animate={{ scaleX: 1, opacity: 1 }}
-                  transition={SPRING_FAST}
-                  className="sq-8"
-                  style={{
-                    position: 'absolute',
-                    top: '4px',
-                    bottom: '4px',
-                    insetInlineStart: `${row.stageOffsetPct}%`,
-                    width: `${row.pillWidthPct}%`,
-                    background: row.stageColor,
-                    color: 'var(--text-on-dark)',
-                    padding: '0 10px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: '6px',
-                    fontSize: '11.5px',
-                    fontWeight: 700,
-                    outline: row.tagType === 'repeat_fault' ? '2px solid var(--accent-orange)' : 'none',
-                    outlineOffset: '1px',
-                  }}
-                >
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {row.tagType === 'repeat_fault' ? <AlertTriangle size={12} /> : null}
-                    <span>{row.tagType === 'repeat_fault' ? t('repeatFaultTag') : t(row.stageLabelKey)}</span>
+                {/* Where the lot is, in one plain sentence */}
+                <div className="lom-lot-where">
+                  <span className="sq-4" style={{ width: '10px', height: '10px', background: stage.color, flexShrink: 0 }} aria-hidden="true" />
+                  <span>
+                    {row.soldOut
+                      ? t('snapshotSoldOut', { lot: row.lot.lotCode })
+                      : t('snapshotAt', { lot: row.lot.lotCode, stage: t(STAGE_LABEL[stage.id]) })}
+                    {!row.soldOut && row.atDyerCm > 0 && row.dyerName ? ` · ${t('snapshotWith', { party: row.dyerName })}` : ''}
                   </span>
-                  <span className="ltr-numerals" style={{ opacity: 0.9, fontSize: '10.5px', whiteSpace: 'nowrap' }}>
-                    {row.tagText}
-                  </span>
-                </motion.div>
+                </div>
+
+                {row.repeatFault ? (
+                  <div className="lom-lot-fault sq-8" role="note">
+                    <AlertTriangle size={15} aria-hidden="true" />
+                    <span>{t('snapshotFault')}</span>
+                  </div>
+                ) : null}
+
+                <div className="lom-lot-facts">
+                  {row.clothCm > 0 ? <Fact label={t('snapshotCloth')} value={formatMeters(row.clothCm)} /> : null}
+                  {row.suits > 0 ? <Fact label={t('fieldSuits')} value={String(row.suits)} /> : null}
+                  {row.atDyerCm > 0 ? <Fact label={t('snapshotAtDyer')} value={formatMeters(row.atDyerCm)} /> : null}
+                  {row.barhotiCm !== 0 ? (
+                    <Fact label={t('barhotiGainLabel')} value={`${row.barhotiCm > 0 ? '+' : '-'}${formatMeters(Math.abs(row.barhotiCm))}`} />
+                  ) : null}
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
 
@@ -433,16 +410,17 @@ export function DashboardPage({ user, onNavigate }: DashboardPageProps) {
               </tr>
             </thead>
             <tbody>
-              {RECENT_INVOICES.map((inv) => {
-                const isPaid = inv.status === 'paid';
+              {recentSales.map((sale) => {
+                const inv = invoiceView(sale);
+                const isPaid = inv.stamp === 'PAID';
                 return (
-                  <tr key={inv.id}>
+                  <tr key={sale.id}>
                     <td>
                       <strong className="ltr-numerals">{inv.serial}</strong>
                     </td>
                     <td style={{ fontWeight: 600 }}>{inv.customer}</td>
-                    <td>{inv.channel === 'shop' ? t('channelShop') : t('channelWholesale')}</td>
-                    <td style={{ color: 'var(--text-body)' }}><span dir="ltr">{inv.summary}</span></td>
+                    <td>{sale.channel === 'shop' ? t('channelShop') : t('channelWholesale')}</td>
+                    <td style={{ color: 'var(--text-body)' }}><span className="ltr-numerals">{inv.summary}</span></td>
                     <td style={{ fontWeight: 700 }}><span className="ltr-numerals">{formatRs(inv.netTotalPaisa)}</span></td>
                     <td style={{ color: inv.duePaisa > 0 ? 'var(--accent-rust)' : 'var(--text-muted)', fontWeight: inv.duePaisa > 0 ? 700 : 500 }}>
                       <span className="ltr-numerals">{formatRs(inv.duePaisa)}</span>
@@ -462,7 +440,7 @@ export function DashboardPage({ user, onNavigate }: DashboardPageProps) {
                         }}
                       >
                         {isPaid ? <CheckCircle2 size={12} /> : <Clock size={12} />}
-                        <span>{isPaid ? t('statusPaid') : t('statusPartPaid')}</span>
+                        <span>{t(STAMP_LABEL[inv.stamp])}</span>
                       </span>
                     </td>
                   </tr>
@@ -474,11 +452,12 @@ export function DashboardPage({ user, onNavigate }: DashboardPageProps) {
 
         {/* Mobile Card Fallback */}
         <div className="mobile-cards-only" style={{ flexDirection: 'column', gap: '8px' }}>
-          {RECENT_INVOICES.map((inv) => {
-            const isPaid = inv.status === 'paid';
+          {recentSales.map((sale) => {
+            const inv = invoiceView(sale);
+            const isPaid = inv.stamp === 'PAID';
             return (
               <div
-                key={inv.id}
+                key={sale.id}
                 className="sq-12"
                 style={{ padding: '12px', border: '1px solid var(--border-default)', display: 'flex', flexDirection: 'column', gap: '6px' }}
               >
@@ -494,11 +473,11 @@ export function DashboardPage({ user, onNavigate }: DashboardPageProps) {
                       color: isPaid ? 'var(--status-success)' : 'var(--status-warn)',
                     }}
                   >
-                    {isPaid ? t('statusPaid') : t('statusPartPaid')}
+                    {t(STAMP_LABEL[inv.stamp])}
                   </span>
                 </div>
                 <div style={{ fontWeight: 700 }}>{inv.customer}</div>
-                <div dir="ltr" style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{inv.summary}</div>
+                <div className="ltr-numerals" style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{inv.summary}</div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', paddingTop: '4px', fontSize: '13px', fontWeight: 700 }}>
                   <span className="ltr-numerals">{formatRs(inv.netTotalPaisa)}</span>
                   <span className="ltr-numerals" style={{ color: inv.duePaisa > 0 ? 'var(--accent-rust)' : 'var(--text-muted)' }}>
@@ -511,139 +490,16 @@ export function DashboardPage({ user, onNavigate }: DashboardPageProps) {
         </div>
       </div>
 
-      {/* Liquid Glass Receipt Preview Modal (Paper Invoice B&W Print + Stamp Animation + SOLVIQX Footer) */}
-      <AnimatePresence>
-        {receiptOpen ? (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={FADE_QUICK}
-            onClick={() => setReceiptOpen(false)}
-            style={{
-              position: 'fixed',
-              inset: 0,
-              background: 'var(--modal-dim)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              padding: '16px',
-              zIndex: 80,
-            }}
-          >
-            <motion.div
-              initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.96 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.96 }}
-              transition={SPRING_FAST}
-              onClick={(e) => e.stopPropagation()}
-              style={{ width: '100%', maxWidth: '520px' }}
-            >
-              <GlassSurface radius={32} style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                <div className="no-print" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0 4px' }}>
-                  <strong className="font-display">{t('printA4Btn')}</strong>
-                  <div style={{ display: 'flex', gap: '8px' }}>
-                    <SquircleButton variant="primary" size="sm" radius={12} onClick={() => window.print()}>
-                      <Printer size={13} />
-                      <span>{t('printA4Btn')}</span>
-                    </SquircleButton>
-                    <button
-                      type="button"
-                      onClick={() => setReceiptOpen(false)}
-                      aria-label="Close print preview"
-                      className="sq-12"
-                      style={{
-                        width: '32px',
-                        height: '32px',
-                        background: 'var(--bg-card)',
-                        border: '1px solid var(--border-default)',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        cursor: 'pointer',
-                      }}
-                    >
-                      <X size={14} />
-                    </button>
-                  </div>
-                </div>
-
-                {/* Crisp Black-and-White Friendly Paper Invoice */}
-                <div className="solid-card sq-16" style={{ padding: '20px', background: '#FFFFFF', color: '#161614' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '1px solid var(--border-default)', paddingBottom: '12px' }}>
-                    <div>
-                      <LomLogo variant="print" height={24} />
-                      <div style={{ fontSize: '12px', fontWeight: 700, marginTop: '6px' }}>
-                        LOM · {t('appTagline')}
-                      </div>
-                    </div>
-                    <div style={{ textAlign: lang === 'ur' ? 'left' : 'right' }}>
-                      <div className="ltr-numerals" style={{ fontSize: '14px', fontWeight: 700 }}>SAL-00001</div>
-                      <div className="ltr-numerals" style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>11 Dec 2026</div>
-                    </div>
-                  </div>
-
-                  <div style={{ margin: '14px 0', display: 'flex', justifyContent: 'space-between', fontSize: '12.5px' }}>
-                    <span><strong>{t('colPartyCustomer')}:</strong> Retail Counter</span>
-                    <span><strong>{t('colChannel')}:</strong> {t('channelShop')}</span>
-                  </div>
-
-                  <table className="lom-table" style={{ marginBottom: '14px' }}>
-                    <thead>
-                      <tr>
-                        <th>{t('fieldItem')}</th>
-                        <th>{t('fieldQtySuits')}</th>
-                        <th>{t('fieldRate')}</th>
-                        <th>{t('colNetTotal')}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr>
-                        <td><span dir="ltr">LOT-039 Cotton Classic 3-Piece</span></td>
-                        <td><span className="ltr-numerals">50</span></td>
-                        <td><span className="ltr-numerals">Rs 1,900</span></td>
-                        <td><span className="ltr-numerals"><strong>Rs 95,000</strong></span></td>
-                      </tr>
-                    </tbody>
-                  </table>
-
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '8px' }}>
-                    {/* Animated Stamp Landing */}
-                    <motion.div
-                      initial={reduced ? false : { scale: 1.5, rotate: -14, opacity: 0 }}
-                      animate={{ scale: 1, rotate: -6, opacity: 1 }}
-                      transition={SPRING_FAST}
-                      className="sq-8"
-                      style={{
-                        border: '2px solid var(--status-success)',
-                        color: 'var(--status-success)',
-                        padding: '4px 12px',
-                        fontSize: '12px',
-                        fontWeight: 800,
-                        letterSpacing: '0.06em',
-                        textTransform: 'uppercase',
-                      }}
-                    >
-                      {t('statusPaid')} · 11 DEC 2026
-                    </motion.div>
-
-                    <div style={{ textAlign: 'end' }}>
-                      <div style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>{t('colNetTotal')}</div>
-                      <div className="ltr-numerals font-display" style={{ fontSize: '20px', fontWeight: 700 }}>
-                        Rs 95,000
-                      </div>
-                    </div>
-                  </div>
-
-                  <div style={{ marginTop: '16px', paddingTop: '10px', borderTop: '1px solid var(--border-default)', display: 'flex', justifyContent: 'center' }}>
-                    <SolviqxCredit variant="print" align="center" />
-                  </div>
-                </div>
-              </GlassSurface>
-            </motion.div>
-          </motion.div>
-        ) : null}
-      </AnimatePresence>
+      <PrintableDocumentModal doc={printDoc} onClose={() => setPrintDoc(null)} initialMode="thermal" />
     </div>
+  );
+}
+
+function Fact({ label, value }: { label: string; value: string }) {
+  return (
+    <span className="sq-8 lom-fact">
+      <span style={{ color: 'var(--text-muted)' }}>{label}</span>
+      <strong className="ltr-numerals">{value}</strong>
+    </span>
   );
 }

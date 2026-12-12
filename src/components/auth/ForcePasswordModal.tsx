@@ -62,7 +62,7 @@ export function ForcePasswordModal({ open, onSuccess, onDismiss, required = fals
         position: 'fixed',
         inset: 0,
         zIndex: 80,
-        background: 'var(--bg-dim)',
+        background: 'var(--modal-dim)',
         display: 'grid',
         placeItems: 'center',
         padding: '16px',

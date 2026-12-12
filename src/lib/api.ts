@@ -20,6 +20,8 @@ export interface ProfileRecord {
   can_see_cost_profit: boolean;
   can_give_discounts: boolean;
   can_see_ledgers: boolean;
+  /** Not yet stored by the Worker/D1 (needs a column); treated as false for staff until then. */
+  can_give_wholesale?: boolean;
   permissions?: PagePermissionRow[];
 }
 

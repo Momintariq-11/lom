@@ -1,25 +1,52 @@
-import { Download, Lock, Printer, Receipt, RotateCcw, Upload } from 'lucide-react';
+import { Check, Download, Lock, Printer, Receipt } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import type { PreviewUser } from '../components/layout/Sidebar';
 import { PrintableDocumentModal, type PrintableDocumentData } from '../components/print/PrintableDocumentModal';
+import { AnimatedNumber } from '../components/ui/AnimatedNumber';
+import {
+  Banner,
+  Card,
+  DataTable,
+  Field,
+  FormHint,
+  Num,
+  Page,
+  PageHeader,
+  Row,
+  SaveBar,
+  Segmented,
+  TabPanel,
+  type BannerMsg,
+} from '../components/ui/PageKit';
+import { LotSwatch } from '../components/ui/LotColor';
 import { SquircleButton } from '../components/ui/SquircleButton';
+import { ThemeToggle } from '../components/ui/ThemeToggle';
 import { useI18n } from '../i18n';
+import { ACCOUNT_LABEL, CHANNEL_LABEL, LOT_STATUS_LABEL, STAGE_LABEL } from '../i18n/labels';
 import { getAccountBalancePaisa, verifyLedgerBalances } from '../lib/factoryEngine';
 import { useFactoryStore } from '../lib/factoryStore';
 import { formatMeters, formatRs } from '../lib/format';
+import { paisaToInput, tidyNumberInput, useAutoField, wholesaleBp } from '../lib/smartDefaults';
+import { applyTheme, getStoredTheme, type Theme } from '../lib/theme';
 
 export function LedgersPage({ user }: { user: PreviewUser }) {
   const { t } = useI18n();
   const { state, mutate, actions } = useFactoryStore();
   const [accountKey, setAccountKey] = useState<string>('cash');
-  const [direction, setDirection] = useState<'in' | 'out'>('in');
   const [payAcct, setPayAcct] = useState<'cash' | 'bank'>('cash');
-  const [partyId, setPartyId] = useState(state.parties[0]?.id ?? '');
-  const [amountRs, setAmountRs] = useState('10000');
+  const [bankTxnId, setBankTxnId] = useState('');
+  const party = useAutoField(state.parties[0]?.id ?? '', (v) => state.parties.some((p) => p.id === v));
+  const partyId = party.value;
+  // Picking a party fills in what is owed: they owe us -> money in, we owe them -> money out
+  const partyBalPaisa = partyId ? getAccountBalancePaisa(state, `party:${partyId}`) : 0;
+  const directionField = useAutoField(partyBalPaisa < 0 ? 'out' : 'in');
+  const direction: 'in' | 'out' = directionField.value === 'out' ? 'out' : 'in';
+  const amount = useAutoField(partyBalPaisa !== 0 ? paisaToInput(Math.abs(partyBalPaisa)) : '');
+  const amountRs = amount.value;
   const [notes, setNotes] = useState('');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
-  const [msg, setMsg] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
+  const [msg, setMsg] = useState<BannerMsg>(null);
   const [printDoc, setPrintDoc] = useState<PrintableDocumentData | null>(null);
 
   const rows = state.ledger.filter(
@@ -42,6 +69,13 @@ export function LedgersPage({ user }: { user: PreviewUser }) {
     .map((p) => ({ party: p, bal: getAccountBalancePaisa(state, `party:${p.id}`) }))
     .filter((x) => x.bal < 0);
 
+  const accountName =
+    accountKey === 'cash'
+      ? t('acctCash')
+      : accountKey === 'bank'
+        ? t('acctBank')
+        : (state.parties.find((p) => `party:${p.id}` === accountKey)?.name ?? accountKey);
+
   const handlePayment = (e: FormEvent) => {
     e.preventDefault();
     setMsg(null);
@@ -58,13 +92,17 @@ export function LedgersPage({ user }: { user: PreviewUser }) {
           category: direction === 'in' ? 'Receipt' : 'Payment',
           amountPaisa: Math.round(Number(amountRs) * 100),
           date: new Date().toISOString().slice(0, 10),
-          notes,
+          // Bank / Raast transfers keep their transaction ID in the entry's notes
+          notes: [payAcct === 'bank' && bankTxnId.trim() ? `TID ${bankTxnId.trim()}` : '', notes.trim()].filter(Boolean).join(' · '),
         });
       });
       setNotes('');
-      setMsg({ tone: 'ok', text: `Payment ${serial} posted.` });
+      setBankTxnId('');
+      amount.reset();
+      directionField.reset();
+      setMsg({ tone: 'ok', text: t('msgPaymentPosted', { serial }) });
     } catch (err) {
-      setMsg({ tone: 'err', text: err instanceof Error ? err.message : 'Failed' });
+      setMsg({ tone: 'err', text: err instanceof Error ? err.message : t('errGeneric') });
     }
   };
 
@@ -75,13 +113,14 @@ export function LedgersPage({ user }: { user: PreviewUser }) {
       mutate((draft) => {
         actions.closeBusinessDay(draft, { date: today, closedBy: user.full_name });
       });
-      setMsg({ tone: 'ok', text: `Business day ${today} closed & locked.` });
+      setMsg({ tone: 'ok', text: t('msgDayClosed', { date: today }) });
     } catch (err) {
-      setMsg({ tone: 'err', text: err instanceof Error ? err.message : 'Failed' });
+      setMsg({ tone: 'err', text: err instanceof Error ? err.message : t('errGeneric') });
     }
   };
 
   const handleExportCsv = () => {
+    // CSV headers stay English so Excel / accountant tools read the columns predictably
     const header = 'Date,Serial,Description,Debit(Rs),Credit(Rs),Balance(Rs)\n';
     const body = rowsWithBalance
       .map((r) => `${r.date},${r.serialNo},"${r.description}",${r.debitPaisa / 100},${r.creditPaisa / 100},${r.runningBalancePaisa / 100}`)
@@ -98,191 +137,213 @@ export function LedgersPage({ user }: { user: PreviewUser }) {
   const balanceCheck = verifyLedgerBalances(state);
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-      <div className="solid-card sq-24" style={{ padding: '18px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
-        <div>
-          <h1 className="font-display" style={{ margin: 0, fontSize: '20px' }}>{t('navLedgers')}</h1>
-          <p style={{ margin: '4px 0 0 0', fontSize: '13px', color: 'var(--text-muted)' }}>
-            Double-entry ledger · {balanceCheck.balanced ? 'Balanced' : 'Unbalanced'} ({formatRs(balanceCheck.totalDebits)})
-          </p>
-        </div>
-        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-          <SquircleButton variant="glass" size="sm" radius={12} onClick={handleExportCsv}>
-            <Download size={14} /><span>{t('exportCsvBtn')}</span>
-          </SquircleButton>
-          <SquircleButton
-            variant="glass"
-            size="sm"
-            radius={12}
-            onClick={() =>
-              setPrintDoc({
-                title: `Ledger — ${accountKey}`,
-                serialNo: 'LEDGER',
-                date: new Date().toISOString().slice(0, 10),
-                partyName: accountKey,
-                items: rowsWithBalance.map((r) => ({
-                  label: `${r.date} · ${r.serialNo} · ${r.description}`,
-                  qty: formatRs(r.debitPaisa),
-                  rate: formatRs(r.creditPaisa),
-                  amount: formatRs(r.runningBalancePaisa),
-                })),
-                totalLabel: 'Closing Balance',
-                totalValue: formatRs(running),
-              })
-            }
-          >
-            <Printer size={14} /><span>{t('printA4Btn')}</span>
-          </SquircleButton>
-          {user.role === 'admin' ? (
-            <SquircleButton variant="primary" size="sm" radius={12} onClick={handleCloseDay}>
-              <Lock size={14} /><span>{t('dayCloseBtn')}</span>
+    <Page>
+      <PageHeader
+        title={t('navLedgers')}
+        sub={t(balanceCheck.balanced ? 'ledgerSubBalanced' : 'ledgerSubUnbalanced')}
+        actions={
+          <>
+            <SquircleButton variant="glass" size="sm" radius={12} onClick={handleExportCsv}>
+              <Download size={14} />
+              <span>{t('exportCsvBtn')}</span>
             </SquircleButton>
-          ) : null}
-        </div>
-      </div>
-
-      {msg ? (
-        <div className="sq-12" style={{ padding: '10px 14px', background: msg.tone === 'ok' ? 'var(--status-success-bg)' : 'var(--status-danger-bg)', color: msg.tone === 'ok' ? 'var(--status-success)' : 'var(--status-danger)', fontSize: '13px', fontWeight: 600 }}>
-          {msg.text}
-        </div>
-      ) : null}
+            <SquircleButton
+              variant="glass"
+              size="sm"
+              radius={12}
+              onClick={() =>
+                setPrintDoc({
+                  title: t('printLedgerTitle', { account: accountName }),
+                  serialNo: `STM-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}`,
+                  date: new Date().toISOString().slice(0, 10),
+                  partyName: accountName,
+                  items: rowsWithBalance.map((r) => ({
+                    label: `${r.date} · ${r.serialNo} · ${r.description}`,
+                    qty: formatRs(r.debitPaisa),
+                    rate: formatRs(r.creditPaisa),
+                    amount: formatRs(r.runningBalancePaisa),
+                  })),
+                  totalLabel: t('printClosingBalance'),
+                  totalValue: formatRs(running),
+                })
+              }
+            >
+              <Printer size={14} />
+              <span>{t('printA4Btn')}</span>
+            </SquircleButton>
+            {user.role === 'admin' ? (
+              <SquircleButton variant="primary" size="sm" radius={12} onClick={handleCloseDay}>
+                <Lock size={14} />
+                <span>{t('dayCloseBtn')}</span>
+              </SquircleButton>
+            ) : null}
+          </>
+        }
+      />
+      <Banner msg={msg} />
 
       {/* Simple Money In / Money Out form */}
-      <form onSubmit={handlePayment} className="solid-card sq-24" style={{ padding: '16px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '10px', alignItems: 'end' }}>
-        <select value={direction} onChange={(e) => setDirection(e.target.value as 'in' | 'out')} className="sq-12" style={{ padding: '9px 10px', border: '1px solid var(--border-default)' }}>
-          <option value="in">{t('moneyInBtn')}</option>
-          <option value="out">{t('moneyOutBtn')}</option>
-        </select>
-        <select value={payAcct} onChange={(e) => setPayAcct(e.target.value as 'cash' | 'bank')} className="sq-12" style={{ padding: '9px 10px', border: '1px solid var(--border-default)' }}>
-          <option value="cash">Cash</option>
-          <option value="bank">Bank</option>
-        </select>
-        <select value={partyId} onChange={(e) => setPartyId(e.target.value)} className="sq-12" style={{ padding: '9px 10px', border: '1px solid var(--border-default)' }}>
-          {state.parties.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-        </select>
-        <input type="number" min="1" value={amountRs} onChange={(e) => setAmountRs(e.target.value)} placeholder="Amount (Rs)" className="sq-12" style={{ padding: '9px 10px', border: '1px solid var(--border-default)' }} />
-        <input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Notes" className="sq-12" style={{ padding: '9px 10px', border: '1px solid var(--border-default)' }} />
-        <SquircleButton type="submit" variant="primary" radius={12}>Post Payment (PAY)</SquircleButton>
-      </form>
-
-      <div className="solid-card sq-24" style={{ padding: '18px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
-          <select value={accountKey} onChange={(e) => setAccountKey(e.target.value)} className="sq-12" style={{ padding: '9px 12px', border: '1px solid var(--border-default)', fontWeight: 700 }}>
-            <option value="cash">Cash Drawer ({formatRs(getAccountBalancePaisa(state, 'cash'))})</option>
-            <option value="bank">Bank Accounts ({formatRs(getAccountBalancePaisa(state, 'bank'))})</option>
-            {state.parties.map((p) => (
-              <option key={p.id} value={`party:${p.id}`}>
-                {p.name} ({formatRs(getAccountBalancePaisa(state, `party:${p.id}`))})
-              </option>
-            ))}
+      <Card onSubmit={handlePayment} className="lom-form-grid">
+        <h2 className="font-display lom-h2 lom-span-all" style={{ margin: 0 }}>{t('khataFormTitle')}</h2>
+        <FormHint text={t('khataAutoHint')} />
+        <Field label={t('fieldParty')} auto={party.isAuto}>
+          <select value={partyId} onChange={(e) => { party.set(e.target.value); amount.reset(); directionField.reset(); }} className="lom-input sq-12">
+            {state.parties.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
+        </Field>
+        <Field label={t('fieldDirection')} auto={directionField.isAuto}>
+          <select value={direction} onChange={(e) => directionField.set(e.target.value)} className="lom-input sq-12">
+            <option value="in">{t('moneyInBtn')}</option>
+            <option value="out">{t('moneyOutBtn')}</option>
+          </select>
+        </Field>
+        <Field label={t('fieldAccount')}>
+          <select value={payAcct} onChange={(e) => setPayAcct(e.target.value as 'cash' | 'bank')} className="lom-input sq-12">
+            <option value="cash">{t('acctCash')}</option>
+            <option value="bank">{t('acctBank')}</option>
+          </select>
+        </Field>
+        <Field label={t('fieldAmountRs')} auto={amount.isAuto && amountRs !== ''}>
+          <input type="number" min="0.01" step="0.01" required value={amountRs} onChange={(e) => amount.set(e.target.value)} className="lom-input sq-12" />
+        </Field>
+        {payAcct === 'bank' ? (
+          <Field label={t('fieldBankTxnId')}>
+            <input value={bankTxnId} onChange={(e) => setBankTxnId(e.target.value)} dir="ltr" placeholder="e.g. FT26346ABC12" className="lom-input sq-12" />
+          </Field>
+        ) : null}
+        <Field label={t('fieldNotes')}>
+          <input value={notes} onChange={(e) => setNotes(e.target.value)} className="lom-input sq-12" />
+        </Field>
+        <SaveBar label={t('partyBalanceHint')} value={formatRs(Math.abs(partyBalPaisa))}>
+          <SquircleButton type="submit" variant="primary" radius={12} size="lg">
+            <Check size={16} />
+            <span>{t('payPostBtn')}</span>
+          </SquircleButton>
+        </SaveBar>
+      </Card>
 
-          <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-            <input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} aria-label="From date" className="sq-12" style={{ padding: '7px 10px', border: '1px solid var(--border-default)', fontSize: '12.5px' }} />
-            <input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} aria-label="To date" className="sq-12" style={{ padding: '7px 10px', border: '1px solid var(--border-default)', fontSize: '12.5px' }} />
-            {(fromDate || toDate) ? (
-              <SquircleButton variant="glass" size="sm" radius={8} onClick={() => { setFromDate(''); setToDate(''); }}>
-                Clear
+      <Card className="lom-stack">
+        <h2 className="font-display lom-h2" style={{ margin: 0 }}>{t('khataStatementTitle')}</h2>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'end', flexWrap: 'wrap', gap: '12px' }}>
+          <Field label={t('fieldAccount')}>
+            <select value={accountKey} onChange={(e) => setAccountKey(e.target.value)} className="lom-input sq-12" style={{ fontWeight: 700 }}>
+              <option value="cash">{t('acctCashDrawer', { bal: formatRs(getAccountBalancePaisa(state, 'cash')) })}</option>
+              <option value="bank">{t('acctBankAccounts', { bal: formatRs(getAccountBalancePaisa(state, 'bank')) })}</option>
+              {state.parties.map((p) => (
+                <option key={p.id} value={`party:${p.id}`}>
+                  {p.name} ({formatRs(getAccountBalancePaisa(state, `party:${p.id}`))})
+                </option>
+              ))}
+            </select>
+          </Field>
+
+          <div style={{ display: 'flex', gap: '8px', alignItems: 'end', flexWrap: 'wrap' }}>
+            <Field label={t('fromDateLabel')}>
+              <input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} className="lom-input sq-12" />
+            </Field>
+            <Field label={t('toDateLabel')}>
+              <input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} className="lom-input sq-12" />
+            </Field>
+            {fromDate || toDate ? (
+              <SquircleButton variant="glass" size="sm" radius={8} style={{ minHeight: '40px' }} onClick={() => { setFromDate(''); setToDate(''); }}>
+                {t('clearBtn')}
               </SquircleButton>
             ) : null}
           </div>
         </div>
 
-        <div style={{ overflowX: 'auto' }}>
-          <table className="ltr-numerals" style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
-            <thead>
-              <tr style={{ borderBottom: '1px solid var(--border-default)', color: 'var(--text-muted)' }}>
-                <th style={{ padding: '8px', textAlign: 'start' }}>Date</th>
-                <th style={{ padding: '8px', textAlign: 'start' }}>Serial</th>
-                <th style={{ padding: '8px', textAlign: 'start' }}>Description</th>
-                <th style={{ padding: '8px', textAlign: 'end' }}>{t('ledgerDebit')}</th>
-                <th style={{ padding: '8px', textAlign: 'end' }}>{t('ledgerCredit')}</th>
-                <th style={{ padding: '8px', textAlign: 'end' }}>{t('ledgerBalance')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rowsWithBalance.map((r) => (
-                <tr key={r.id} style={{ borderBottom: '1px solid var(--border-default)' }}>
-                  <td dir="ltr" style={{ padding: '8px' }}>{r.date}</td>
-                  <td dir="ltr" style={{ padding: '8px', fontWeight: 700 }}>{r.serialNo}</td>
-                  <td style={{ padding: '8px' }}>{r.description}</td>
-                  <td dir="ltr" style={{ padding: '8px', textAlign: 'end' }}>{r.debitPaisa > 0 ? formatRs(r.debitPaisa) : '—'}</td>
-                  <td dir="ltr" style={{ padding: '8px', textAlign: 'end' }}>{r.creditPaisa > 0 ? formatRs(r.creditPaisa) : '—'}</td>
-                  <td dir="ltr" style={{ padding: '8px', textAlign: 'end', fontWeight: 700 }}>{formatRs(r.runningBalancePaisa)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+        <DataTable
+          head={
+            <>
+              <th>{t('fieldDate')}</th>
+              <th>{t('colSerial')}</th>
+              <th>{t('colDescription')}</th>
+              <th className="num">{t('ledgerDebit')}</th>
+              <th className="num">{t('ledgerCredit')}</th>
+              <th className="num">{t('ledgerBalance')}</th>
+            </>
+          }
+        >
+          {rowsWithBalance.map((r) => (
+            <Row key={r.id}>
+              <td><Num>{r.date}</Num></td>
+              <td><Num strong>{r.serialNo}</Num></td>
+              <td>{r.description}</td>
+              <td className="num"><Num>{r.debitPaisa > 0 ? formatRs(r.debitPaisa) : '—'}</Num></td>
+              <td className="num"><Num>{r.creditPaisa > 0 ? formatRs(r.creditPaisa) : '—'}</Num></td>
+              <td className="num"><Num strong>{formatRs(r.runningBalancePaisa)}</Num></td>
+            </Row>
+          ))}
+        </DataTable>
+      </Card>
 
       {/* Receivables & Payables with 1-click partial payment */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '16px' }}>
-        <div className="solid-card sq-24" style={{ padding: '16px' }}>
-          <h2 className="font-display" style={{ margin: '0 0 10px 0', fontSize: '15px', color: 'var(--status-success)' }}>
-            Receivables ({receivables.length})
+      <div className="lom-split">
+        <Card>
+          <h2 className="font-display lom-h2" style={{ color: 'var(--status-success)' }}>
+            {t('receivablesTitle', { n: receivables.length })}
           </h2>
           {receivables.length === 0 ? (
-            <div style={{ fontSize: '12.5px', color: 'var(--text-muted)' }}>No pending receivables.</div>
+            <div className="lom-muted">{t('noReceivables')}</div>
           ) : (
-            receivables.map(({ party, bal }) => (
-              <div key={party.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 0', borderBottom: '1px solid var(--border-default)', fontSize: '13px' }}>
+            receivables.map(({ party: row, bal }) => (
+              <div key={row.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', padding: '8px 0', borderBottom: '1px solid var(--border-default)', fontSize: '13px' }}>
                 <div>
-                  <div style={{ fontWeight: 700 }}>{party.name}</div>
-                  <div dir="ltr" style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{formatRs(bal)}</div>
+                  <div style={{ fontWeight: 700 }}>{row.name}</div>
+                  <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}><Num>{formatRs(bal)}</Num></div>
                 </div>
                 <SquircleButton
                   variant="glass"
                   size="sm"
                   radius={8}
                   onClick={() => {
-                    setDirection('in');
-                    setPartyId(party.id);
-                    setAmountRs(String(Math.round(bal / 100)));
-                    setAccountKey(`party:${party.id}`);
+                    party.set(row.id);
+                    amount.reset();
+                    directionField.reset();
+                    setAccountKey(`party:${row.id}`);
                   }}
                 >
-                  Receive
+                  {t('receiveBtn')}
                 </SquircleButton>
               </div>
             ))
           )}
-        </div>
+        </Card>
 
-        <div className="solid-card sq-24" style={{ padding: '16px' }}>
-          <h2 className="font-display" style={{ margin: '0 0 10px 0', fontSize: '15px', color: 'var(--accent-rust)' }}>
-            Payables ({payables.length})
+        <Card>
+          <h2 className="font-display lom-h2" style={{ color: 'var(--accent-rust)' }}>
+            {t('payablesTitle', { n: payables.length })}
           </h2>
           {payables.length === 0 ? (
-            <div style={{ fontSize: '12.5px', color: 'var(--text-muted)' }}>No pending payables.</div>
+            <div className="lom-muted">{t('noPayables')}</div>
           ) : (
-            payables.map(({ party, bal }) => (
-              <div key={party.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 0', borderBottom: '1px solid var(--border-default)', fontSize: '13px' }}>
+            payables.map(({ party: row, bal }) => (
+              <div key={row.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', padding: '8px 0', borderBottom: '1px solid var(--border-default)', fontSize: '13px' }}>
                 <div>
-                  <div style={{ fontWeight: 700 }}>{party.name}</div>
-                  <div dir="ltr" style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{formatRs(Math.abs(bal))}</div>
+                  <div style={{ fontWeight: 700 }}>{row.name}</div>
+                  <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}><Num>{formatRs(Math.abs(bal))}</Num></div>
                 </div>
                 <SquircleButton
                   variant="glass"
                   size="sm"
                   radius={8}
                   onClick={() => {
-                    setDirection('out');
-                    setPartyId(party.id);
-                    setAmountRs(String(Math.round(Math.abs(bal) / 100)));
-                    setAccountKey(`party:${party.id}`);
+                    party.set(row.id);
+                    amount.reset();
+                    directionField.reset();
+                    setAccountKey(`party:${row.id}`);
                   }}
                 >
-                  Pay
+                  {t('payBtn')}
                 </SquircleButton>
               </div>
             ))
           )}
-        </div>
+        </Card>
       </div>
 
       <PrintableDocumentModal doc={printDoc} onClose={() => setPrintDoc(null)} />
-    </div>
+    </Page>
   );
 }
 
@@ -294,7 +355,7 @@ export function ExpensesPage({ user }: { user: PreviewUser }) {
   const [acct, setAcct] = useState<'cash' | 'bank'>('cash');
   const [amountRs, setAmountRs] = useState('15000');
   const [notes, setNotes] = useState('');
-  const [msg, setMsg] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
+  const [msg, setMsg] = useState<BannerMsg>(null);
 
   const expenses = state.paymentsExpenses.filter((p) => p.docType === 'EXP');
 
@@ -318,70 +379,71 @@ export function ExpensesPage({ user }: { user: PreviewUser }) {
         });
       });
       setNotes('');
-      setMsg({ tone: 'ok', text: `Expense ${serial} recorded.` });
+      setMsg({ tone: 'ok', text: t('msgExpenseRecorded', { serial }) });
     } catch (err) {
-      setMsg({ tone: 'err', text: err instanceof Error ? err.message : 'Failed' });
+      setMsg({ tone: 'err', text: err instanceof Error ? err.message : t('errGeneric') });
     }
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-      <div className="solid-card sq-24" style={{ padding: '18px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <div>
-          <h1 className="font-display" style={{ margin: 0, fontSize: '20px' }}>{t('navExpenses')}</h1>
-          <p style={{ margin: '4px 0 0 0', fontSize: '13px', color: 'var(--text-muted)' }}>
-            General factory overhead (rent, electricity, salaries) or lot-assigned expenses
-          </p>
-        </div>
-        <Receipt size={20} style={{ color: 'var(--brand-green)' }} />
-      </div>
+    <Page>
+      <PageHeader title={t('navExpenses')} sub={t('expensesSub')} actions={<Receipt size={20} style={{ color: 'var(--brand-green)' }} />} />
+      <Banner msg={msg} />
 
-      {msg ? (
-        <div className="sq-12" style={{ padding: '10px 14px', background: msg.tone === 'ok' ? 'var(--status-success-bg)' : 'var(--status-danger-bg)', color: msg.tone === 'ok' ? 'var(--status-success)' : 'var(--status-danger)', fontSize: '13px', fontWeight: 600 }}>
-          {msg.text}
-        </div>
-      ) : null}
+      <Card onSubmit={handleSubmit} className="lom-form-grid">
+        <Field label={t('fieldCategory')}>
+          <input value={category} onChange={(e) => setCategory(e.target.value)} required className="lom-input sq-12" />
+        </Field>
+        <Field label={t('fieldLot')}>
+          <select value={lotId} onChange={(e) => setLotId(e.target.value)} className="lom-input sq-12">
+            <option value="">{t('expGeneral')}</option>
+            {state.lots.map((l) => <option key={l.id} value={l.id}>{t('expAssignLot', { lot: l.lotCode })}</option>)}
+          </select>
+        </Field>
+        <Field label={t('fieldAccount')}>
+          <select value={acct} onChange={(e) => setAcct(e.target.value as 'cash' | 'bank')} className="lom-input sq-12">
+            <option value="cash">{t('acctCash')}</option>
+            <option value="bank">{t('acctBank')}</option>
+          </select>
+        </Field>
+        <Field label={t('fieldAmountRs')}>
+          <input type="number" min="0.01" step="0.01" required value={amountRs} onChange={(e) => setAmountRs(e.target.value)} className="lom-input sq-12" />
+        </Field>
+        <Field label={t('fieldNotes')}>
+          <input value={notes} onChange={(e) => setNotes(e.target.value)} className="lom-input sq-12" />
+        </Field>
+        <SaveBar>
+          <SquircleButton type="submit" variant="primary" radius={12} size="lg">
+            <Check size={16} />
+            <span>{t('expSaveBtn')}</span>
+          </SquircleButton>
+        </SaveBar>
+      </Card>
 
-      <form onSubmit={handleSubmit} className="solid-card sq-24" style={{ padding: '16px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '10px', alignItems: 'end' }}>
-        <input value={category} onChange={(e) => setCategory(e.target.value)} placeholder="Category" required className="sq-12" style={{ padding: '9px 10px', border: '1px solid var(--border-default)' }} />
-        <select value={lotId} onChange={(e) => setLotId(e.target.value)} className="sq-12" style={{ padding: '9px 10px', border: '1px solid var(--border-default)' }}>
-          <option value="">General (P&amp;L Overhead)</option>
-          {state.lots.map((l) => <option key={l.id} value={l.id}>Assign to {l.lotCode}</option>)}
-        </select>
-        <select value={acct} onChange={(e) => setAcct(e.target.value as 'cash' | 'bank')} className="sq-12" style={{ padding: '9px 10px', border: '1px solid var(--border-default)' }}>
-          <option value="cash">Cash</option>
-          <option value="bank">Bank</option>
-        </select>
-        <input type="number" min="1" value={amountRs} onChange={(e) => setAmountRs(e.target.value)} placeholder="Amount (Rs)" className="sq-12" style={{ padding: '9px 10px', border: '1px solid var(--border-default)' }} />
-        <input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Notes" className="sq-12" style={{ padding: '9px 10px', border: '1px solid var(--border-default)' }} />
-        <SquircleButton type="submit" variant="primary" radius={12}>Save Expense (EXP)</SquircleButton>
-      </form>
-
-      <div className="solid-card sq-24" style={{ padding: '18px', overflowX: 'auto' }}>
-        <table className="ltr-numerals" style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
-          <thead>
-            <tr style={{ borderBottom: '1px solid var(--border-default)', color: 'var(--text-muted)' }}>
-              <th style={{ padding: '8px', textAlign: 'start' }}>Serial</th>
-              <th style={{ padding: '8px', textAlign: 'start' }}>Date</th>
-              <th style={{ padding: '8px', textAlign: 'start' }}>Category</th>
-              <th style={{ padding: '8px', textAlign: 'start' }}>Account</th>
-              <th style={{ padding: '8px', textAlign: 'end' }}>Amount</th>
-            </tr>
-          </thead>
-          <tbody>
-            {expenses.map((ex) => (
-              <tr key={ex.id} style={{ borderBottom: '1px solid var(--border-default)' }}>
-                <td dir="ltr" style={{ padding: '8px', fontWeight: 700 }}>{ex.serialNo}</td>
-                <td dir="ltr" style={{ padding: '8px' }}>{ex.date}</td>
-                <td style={{ padding: '8px' }}>{ex.category}</td>
-                <td style={{ padding: '8px' }}>{ex.accountType}</td>
-                <td dir="ltr" style={{ padding: '8px', textAlign: 'end', fontWeight: 700 }}>{formatRs(ex.amountPaisa)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
+      <Card>
+        <DataTable
+          head={
+            <>
+              <th>{t('colSerial')}</th>
+              <th>{t('fieldDate')}</th>
+              <th>{t('fieldCategory')}</th>
+              <th>{t('fieldAccount')}</th>
+              <th className="num">{t('colAmount')}</th>
+            </>
+          }
+        >
+          {expenses.map((ex) => (
+            <Row key={ex.id}>
+              <td><Num strong>{ex.serialNo}</Num></td>
+              <td><Num>{ex.date}</Num></td>
+              <td>{ex.category}</td>
+              <td>{t(ACCOUNT_LABEL[ex.accountType])}</td>
+              <td className="num"><Num strong>{formatRs(ex.amountPaisa)}</Num></td>
+            </Row>
+          ))}
+        </DataTable>
+      </Card>
+    </Page>
   );
 }
 
@@ -392,90 +454,104 @@ export function CostingPage() {
   const activeSales = state.sales.filter((s) => s.status === 'active');
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-      <div className="solid-card sq-24" style={{ padding: '18px 20px' }}>
-        <h1 className="font-display" style={{ margin: 0, fontSize: '20px' }}>{t('navCosting')}</h1>
-        <p style={{ margin: '4px 0 0 0', fontSize: '13px', color: 'var(--text-muted)' }}>
-          Lot-by-lot accumulated cost, unit cost, sale rate, profit/unit, margin % &amp; markup %
-        </p>
-      </div>
+    <Page>
+      <PageHeader title={t('navCosting')} sub={t('costingSub')} />
 
       {/* Lot-by-lot accumulated cost */}
-      <div className="solid-card sq-24" style={{ padding: '18px', overflowX: 'auto' }}>
-        <h2 className="font-display" style={{ margin: '0 0 10px 0', fontSize: '15px' }}>Lot Cost Accumulation</h2>
-        <table className="ltr-numerals" style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
-          <thead>
-            <tr style={{ borderBottom: '1px solid var(--border-default)', color: 'var(--text-muted)' }}>
-              <th style={{ padding: '8px', textAlign: 'start' }}>Lot</th>
-              <th style={{ padding: '8px', textAlign: 'start' }}>Fabric</th>
-              <th style={{ padding: '8px', textAlign: 'end' }}>Accumulated Cost</th>
-              <th style={{ padding: '8px', textAlign: 'end' }}>Remaining Stock</th>
-              <th style={{ padding: '8px', textAlign: 'end' }}>Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {state.lots.map((lot) => {
-              const lotRolls = state.rolls.filter((r) => r.lotId === lot.id);
-              const remSuits = lotRolls.reduce((a, r) => a + r.suitsCount, 0);
-              const remCm = lotRolls.reduce((a, r) => a + r.metersCm, 0);
-              return (
-                <tr key={lot.id} style={{ borderBottom: '1px solid var(--border-default)' }}>
-                  <td dir="ltr" style={{ padding: '8px', fontWeight: 700 }}>{lot.lotCode}</td>
-                  <td style={{ padding: '8px' }}>{lot.fabricName}</td>
-                  <td dir="ltr" style={{ padding: '8px', textAlign: 'end', fontWeight: 700 }}>{formatRs(lot.totalCostPaisa)}</td>
-                  <td dir="ltr" style={{ padding: '8px', textAlign: 'end' }}>
-                    {remSuits > 0 ? `${remSuits} suits` : ''}{remSuits > 0 && remCm > 0 ? ' · ' : ''}{remCm > 0 ? formatMeters(remCm) : remSuits === 0 ? 'Sold out' : ''}
-                  </td>
-                  <td style={{ padding: '8px', textAlign: 'end' }}>{lot.status}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+      <Card>
+        <h2 className="font-display lom-h2">{t('lotCostTitle')}</h2>
+        <DataTable
+          head={
+            <>
+              <th>{t('fieldLot')}</th>
+              <th>{t('fieldFabric')}</th>
+              <th className="num">{t('colAccumCost')}</th>
+              <th className="num">{t('colRemaining')}</th>
+              <th className="num">{t('colStatus')}</th>
+            </>
+          }
+        >
+          {state.lots.map((lot) => {
+            const lotRolls = state.rolls.filter((r) => r.lotId === lot.id);
+            const remSuits = lotRolls.reduce((a, r) => a + r.suitsCount, 0);
+            const remCm = lotRolls.reduce((a, r) => a + r.metersCm, 0);
+            return (
+              <Row key={lot.id}>
+                <td>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                    <LotSwatch lot={lot} />
+                    <Num strong>{lot.lotCode}</Num>
+                  </span>
+                </td>
+                <td>{lot.fabricName}</td>
+                <td className="num"><Num strong>{formatRs(lot.totalCostPaisa)}</Num></td>
+                <td className="num">
+                  <Num>
+                    {remSuits > 0 ? t('unitSuits', { n: remSuits }) : ''}
+                    {remSuits > 0 && remCm > 0 ? ' · ' : ''}
+                    {remCm > 0 ? formatMeters(remCm) : ''}
+                  </Num>
+                  {remSuits === 0 && remCm === 0 ? t('soldOut') : ''}
+                </td>
+                <td className="num">{t(LOT_STATUS_LABEL[lot.status])}</td>
+              </Row>
+            );
+          })}
+        </DataTable>
+      </Card>
 
       {/* Product / Sale Margin & Markup */}
-      <div className="solid-card sq-24" style={{ padding: '18px', overflowX: 'auto' }}>
-        <h2 className="font-display" style={{ margin: '0 0 10px 0', fontSize: '15px' }}>Product Cost, Rate &amp; Profit Margin</h2>
-        <table className="ltr-numerals" style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
-          <thead>
-            <tr style={{ borderBottom: '1px solid var(--border-default)', color: 'var(--text-muted)' }}>
-              <th style={{ padding: '8px', textAlign: 'start' }}>Invoice</th>
-              <th style={{ padding: '8px', textAlign: 'start' }}>Channel</th>
-              <th style={{ padding: '8px', textAlign: 'end' }}>Cost / unit</th>
-              <th style={{ padding: '8px', textAlign: 'end' }}>Sale rate</th>
-              <th style={{ padding: '8px', textAlign: 'end' }}>Profit / unit</th>
-              <th style={{ padding: '8px', textAlign: 'end' }}>Margin %</th>
-              <th style={{ padding: '8px', textAlign: 'end' }}>Markup %</th>
-            </tr>
-          </thead>
-          <tbody>
-            {activeSales.map((s) => {
-              const profitUnit = s.unitRatePaisa - s.unitCostPaisa;
-              const margin = s.unitRatePaisa > 0 ? ((profitUnit / s.unitRatePaisa) * 100).toFixed(2) : '0.00';
-              const markup = s.unitCostPaisa > 0 ? ((profitUnit / s.unitCostPaisa) * 100).toFixed(2) : '0.00';
-              return (
-                <tr key={s.id} style={{ borderBottom: '1px solid var(--border-default)' }}>
-                  <td dir="ltr" style={{ padding: '8px', fontWeight: 700 }}>{s.serialNo}</td>
-                  <td style={{ padding: '8px' }}>{s.channel}</td>
-                  <td dir="ltr" style={{ padding: '8px', textAlign: 'end' }}>{formatRs(s.unitCostPaisa)}</td>
-                  <td dir="ltr" style={{ padding: '8px', textAlign: 'end' }}>{formatRs(s.unitRatePaisa)}</td>
-                  <td dir="ltr" style={{ padding: '8px', textAlign: 'end', fontWeight: 700, color: profitUnit >= 0 ? 'var(--status-success)' : 'var(--status-danger)' }}>
-                    {formatRs(profitUnit)}
-                  </td>
-                  <td dir="ltr" style={{ padding: '8px', textAlign: 'end' }}>{margin}%</td>
-                  <td dir="ltr" style={{ padding: '8px', textAlign: 'end' }}>{markup}%</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-    </div>
+      <Card>
+        <h2 className="font-display lom-h2">{t('marginTitle')}</h2>
+        <DataTable
+          head={
+            <>
+              <th>{t('colInvoice')}</th>
+              <th>{t('colChannel')}</th>
+              <th className="num">{t('colCostUnit')}</th>
+              <th className="num">{t('fieldSaleRate')}</th>
+              <th className="num">{t('fieldProfitPerUnit')}</th>
+              <th className="num">{t('fieldMarginPct')}</th>
+              <th className="num">{t('fieldMarkupPct')}</th>
+            </>
+          }
+        >
+          {activeSales.map((s) => {
+            const profitUnit = s.unitRatePaisa - s.unitCostPaisa;
+            const margin = s.unitRatePaisa > 0 ? ((profitUnit / s.unitRatePaisa) * 100).toFixed(2) : '0.00';
+            const markup = s.unitCostPaisa > 0 ? ((profitUnit / s.unitCostPaisa) * 100).toFixed(2) : '0.00';
+            return (
+              <Row key={s.id}>
+                <td><Num strong>{s.serialNo}</Num></td>
+                <td>{t(CHANNEL_LABEL[s.channel])}</td>
+                <td className="num"><Num>{formatRs(s.unitCostPaisa)}</Num></td>
+                <td className="num"><Num>{formatRs(s.unitRatePaisa)}</Num></td>
+                <td className="num" style={{ fontWeight: 700, color: profitUnit >= 0 ? 'var(--status-success)' : 'var(--status-danger)' }}>
+                  <Num>{formatRs(profitUnit)}</Num>
+                </td>
+                <td className="num"><Num>{margin}%</Num></td>
+                <td className="num"><Num>{markup}%</Num></td>
+              </Row>
+            );
+          })}
+        </DataTable>
+      </Card>
+    </Page>
   );
 }
 
 type ReportTab = 'pnl' | 'bought' | 'sold' | 'sent_dyeing' | 'rcv_dyeing' | 'waste_barhoti' | 'stock';
+
+function StatTile({ label, value, color, size = 24 }: { label: string; value: number; color?: string; size?: number }) {
+  return (
+    <Card style={{ padding: '16px' }}>
+      <div className="lom-muted" style={{ fontSize: '12px' }}>{label}</div>
+      <div className="amount-display" style={{ fontSize: `${size}px`, marginTop: '8px', color }}>
+        <AnimatedNumber value={value} formatter={formatRs} />
+      </div>
+    </Card>
+  );
+}
 
 export function ReportsPage() {
   const { t } = useI18n();
@@ -504,254 +580,235 @@ export function ReportsPage() {
   const stockRolls = state.rolls.filter((r) => r.metersCm > 0 || r.suitsCount > 0 || r.yarnGrams > 0);
 
   const tabs: { id: ReportTab; label: string }[] = [
-    { id: 'pnl', label: 'Profit & Loss' },
-    { id: 'bought', label: 'Cloth Bought' },
-    { id: 'sold', label: 'Cloth & Suits Sold' },
-    { id: 'sent_dyeing', label: 'Sent to Dyeing' },
-    { id: 'rcv_dyeing', label: 'Received from Dyeing' },
-    { id: 'waste_barhoti', label: 'Waste & Barhoti' },
-    { id: 'stock', label: 'Stock' },
+    { id: 'pnl', label: t('rptPnl') },
+    { id: 'bought', label: t('rptBought') },
+    { id: 'sold', label: t('rptSold') },
+    { id: 'sent_dyeing', label: t('rptSentDyeing') },
+    { id: 'rcv_dyeing', label: t('rptRcvDyeing') },
+    { id: 'waste_barhoti', label: t('rptWaste') },
+    { id: 'stock', label: t('rptStock') },
   ];
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-      <div className="solid-card sq-24" style={{ padding: '18px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
-        <div>
-          <h1 className="font-display" style={{ margin: 0, fontSize: '20px' }}>{t('navReports')}</h1>
-          <p style={{ margin: '4px 0 0 0', fontSize: '13px', color: 'var(--text-muted)' }}>
-            Cloth bought, sold, sent/received from dyeing, waste &amp; barhoti, stock, and Profit &amp; Loss
-          </p>
-        </div>
-        <SquircleButton
-          variant="primary"
-          size="sm"
-          radius={12}
-          onClick={() =>
-            setPrintDoc({
-              title: 'Profit & Loss Report',
-              serialNo: 'RPT-PNL',
-              date: new Date().toISOString().slice(0, 10),
-              partyName: 'LOM Factory',
-              items: [
-                { label: 'Total Sales Revenue', qty: `${activeSales.length} invoices`, rate: '—', amount: formatRs(totalSalesPaisa) },
-                { label: 'Cost of Goods Sold (COGS)', qty: '—', rate: '—', amount: formatRs(totalCogsPaisa) },
-                { label: 'Gross Profit', qty: '—', rate: '—', amount: formatRs(grossProfitPaisa) },
-                { label: 'General Expenses', qty: '—', rate: '—', amount: formatRs(generalExpensesPaisa) },
-              ],
-              totalLabel: 'Net Profit',
-              totalValue: formatRs(netProfitPaisa),
-            })
-          }
-        >
-          <Printer size={14} /><span>{t('printA4Btn')}</span>
-        </SquircleButton>
-      </div>
-
-      {/* Report Tabs */}
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-        {tabs.map((tb) => (
+    <Page>
+      <PageHeader
+        title={t('navReports')}
+        sub={t('reportsSub')}
+        actions={
           <SquircleButton
-            key={tb.id}
-            variant={tab === tb.id ? 'primary' : 'glass'}
+            variant="primary"
             size="sm"
             radius={12}
-            onClick={() => setTab(tb.id)}
+            onClick={() =>
+              setPrintDoc({
+                title: t('printPnlTitle'),
+                serialNo: 'RPT-PNL',
+                date: new Date().toISOString().slice(0, 10),
+                partyName: 'LOM Factory',
+                items: [
+                  { label: t('pnlSalesRevenue'), qty: t('pnlInvoices', { n: activeSales.length }), rate: '—', amount: formatRs(totalSalesPaisa) },
+                  { label: t('pnlCogs'), qty: '—', rate: '—', amount: formatRs(totalCogsPaisa) },
+                  { label: t('pnlGross'), qty: '—', rate: '—', amount: formatRs(grossProfitPaisa) },
+                  { label: t('pnlExpenses'), qty: '—', rate: '—', amount: formatRs(generalExpensesPaisa) },
+                ],
+                totalLabel: t('pnlNet'),
+                totalValue: formatRs(netProfitPaisa),
+              })
+            }
           >
-            {tb.label}
+            <Printer size={14} />
+            <span>{t('printA4Btn')}</span>
           </SquircleButton>
-        ))}
-      </div>
+        }
+      />
 
-      {tab === 'pnl' ? (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px' }}>
-          <div className="solid-card sq-24" style={{ padding: '16px' }}>
-            <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Sales Revenue</div>
-            <div className="amount-display" style={{ fontSize: '24px', marginTop: '6px' }}>{formatRs(totalSalesPaisa)}</div>
-          </div>
-          <div className="solid-card sq-24" style={{ padding: '16px' }}>
-            <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Gross Profit</div>
-            <div className="amount-display" style={{ fontSize: '24px', marginTop: '6px', color: 'var(--status-success)' }}>{formatRs(grossProfitPaisa)}</div>
-          </div>
-          <div className="solid-card sq-24" style={{ padding: '16px' }}>
-            <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Net Profit (after expenses)</div>
-            <div className="amount-display" style={{ fontSize: '24px', marginTop: '6px', color: netProfitPaisa >= 0 ? 'var(--status-success)' : 'var(--status-danger)' }}>{formatRs(netProfitPaisa)}</div>
-          </div>
-          <div className="solid-card sq-24" style={{ padding: '16px' }}>
-            <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Net Barhoti / Stock Value</div>
-            <div className="amount-display" style={{ fontSize: '20px', marginTop: '6px' }}>+{formatMeters(totalBarhotiCm)} · {formatRs(totalStockValuePaisa)}</div>
-          </div>
-        </div>
-      ) : null}
+      <Segmented options={tabs} value={tab} onChange={setTab} label={t('reportTabsLabel')} />
 
-      {tab === 'bought' ? (
-        <div className="solid-card sq-24" style={{ padding: '18px', overflowX: 'auto' }}>
-          <table className="ltr-numerals" style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
-            <thead>
-              <tr style={{ borderBottom: '1px solid var(--border-default)', color: 'var(--text-muted)' }}>
-                <th style={{ padding: '8px', textAlign: 'start' }}>Serial</th>
-                <th style={{ padding: '8px', textAlign: 'start' }}>Date</th>
-                <th style={{ padding: '8px', textAlign: 'start' }}>Lot</th>
-                <th style={{ padding: '8px', textAlign: 'end' }}>Meters</th>
-                <th style={{ padding: '8px', textAlign: 'end' }}>Cost</th>
-              </tr>
-            </thead>
-            <tbody>
+      <TabPanel id={tab}>
+        {tab === 'pnl' ? (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: '12px' }}>
+            <StatTile label={t('pnlSalesRevenue')} value={totalSalesPaisa} />
+            <StatTile label={t('pnlGross')} value={grossProfitPaisa} color="var(--status-success)" />
+            <StatTile
+              label={t('pnlNetAfter')}
+              value={netProfitPaisa}
+              color={netProfitPaisa >= 0 ? 'var(--status-success)' : 'var(--status-danger)'}
+            />
+            <Card style={{ padding: '16px' }}>
+              <div className="lom-muted" style={{ fontSize: '12px' }}>{t('pnlBarhotiStock')}</div>
+              <div className="amount-display" style={{ fontSize: '20px', marginTop: '8px' }}>
+                +{formatMeters(totalBarhotiCm)} · {formatRs(totalStockValuePaisa)}
+              </div>
+            </Card>
+          </div>
+        ) : null}
+
+        {tab === 'bought' ? (
+          <Card>
+            <DataTable
+              head={
+                <>
+                  <th>{t('colSerial')}</th>
+                  <th>{t('fieldDate')}</th>
+                  <th>{t('fieldLot')}</th>
+                  <th className="num">{t('fieldMeters')}</th>
+                  <th className="num">{t('colCost')}</th>
+                </>
+              }
+            >
               {purchases.map((p) => {
                 const lot = state.lots.find((l) => l.id === p.lotId);
                 return (
-                  <tr key={p.id} style={{ borderBottom: '1px solid var(--border-default)' }}>
-                    <td dir="ltr" style={{ padding: '8px', fontWeight: 700 }}>{p.serialNo}</td>
-                    <td dir="ltr" style={{ padding: '8px' }}>{p.date}</td>
-                    <td style={{ padding: '8px' }}>{lot?.lotCode}</td>
-                    <td dir="ltr" style={{ padding: '8px', textAlign: 'end' }}>{formatMeters(p.outputQty)}</td>
-                    <td dir="ltr" style={{ padding: '8px', textAlign: 'end', fontWeight: 700 }}>{formatRs(p.costPaisa)}</td>
-                  </tr>
+                  <Row key={p.id}>
+                    <td><Num strong>{p.serialNo}</Num></td>
+                    <td><Num>{p.date}</Num></td>
+                    <td><Num>{lot?.lotCode}</Num></td>
+                    <td className="num"><Num>{formatMeters(p.outputQty)}</Num></td>
+                    <td className="num"><Num strong>{formatRs(p.costPaisa)}</Num></td>
+                  </Row>
                 );
               })}
-            </tbody>
-          </table>
-        </div>
-      ) : null}
+            </DataTable>
+          </Card>
+        ) : null}
 
-      {tab === 'sold' ? (
-        <div className="solid-card sq-24" style={{ padding: '18px', overflowX: 'auto' }}>
-          <table className="ltr-numerals" style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
-            <thead>
-              <tr style={{ borderBottom: '1px solid var(--border-default)', color: 'var(--text-muted)' }}>
-                <th style={{ padding: '8px', textAlign: 'start' }}>Serial</th>
-                <th style={{ padding: '8px', textAlign: 'start' }}>Channel</th>
-                <th style={{ padding: '8px', textAlign: 'end' }}>Qty</th>
-                <th style={{ padding: '8px', textAlign: 'end' }}>Revenue</th>
-              </tr>
-            </thead>
-            <tbody>
+        {tab === 'sold' ? (
+          <Card>
+            <DataTable
+              head={
+                <>
+                  <th>{t('colSerial')}</th>
+                  <th>{t('colChannel')}</th>
+                  <th className="num">{t('colQty')}</th>
+                  <th className="num">{t('colRevenue')}</th>
+                </>
+              }
+            >
               {activeSales.map((s) => (
-                <tr key={s.id} style={{ borderBottom: '1px solid var(--border-default)' }}>
-                  <td dir="ltr" style={{ padding: '8px', fontWeight: 700 }}>{s.serialNo}</td>
-                  <td style={{ padding: '8px' }}>{s.channel}</td>
-                  <td dir="ltr" style={{ padding: '8px', textAlign: 'end' }}>{s.itemKind === 'suit' ? `${s.quantity} suits` : formatMeters(s.quantity)}</td>
-                  <td dir="ltr" style={{ padding: '8px', textAlign: 'end', fontWeight: 700 }}>{formatRs(s.totalPaisa)}</td>
-                </tr>
+                <Row key={s.id}>
+                  <td><Num strong>{s.serialNo}</Num></td>
+                  <td>{t(CHANNEL_LABEL[s.channel])}</td>
+                  <td className="num"><Num>{s.itemKind === 'suit' ? t('unitSuits', { n: s.quantity }) : formatMeters(s.quantity)}</Num></td>
+                  <td className="num"><Num strong>{formatRs(s.totalPaisa)}</Num></td>
+                </Row>
               ))}
-            </tbody>
-          </table>
-        </div>
-      ) : null}
+            </DataTable>
+          </Card>
+        ) : null}
 
-      {tab === 'sent_dyeing' ? (
-        <div className="solid-card sq-24" style={{ padding: '18px', overflowX: 'auto' }}>
-          <table className="ltr-numerals" style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
-            <thead>
-              <tr style={{ borderBottom: '1px solid var(--border-default)', color: 'var(--text-muted)' }}>
-                <th style={{ padding: '8px', textAlign: 'start' }}>Challan</th>
-                <th style={{ padding: '8px', textAlign: 'start' }}>Dyer</th>
-                <th style={{ padding: '8px', textAlign: 'end' }}>Sent</th>
-                <th style={{ padding: '8px', textAlign: 'end' }}>Pending</th>
-              </tr>
-            </thead>
-            <tbody>
+        {tab === 'sent_dyeing' ? (
+          <Card>
+            <DataTable
+              head={
+                <>
+                  <th>{t('fieldChallan')}</th>
+                  <th>{t('fieldDyer')}</th>
+                  <th className="num">{t('colSent')}</th>
+                  <th className="num">{t('colPending')}</th>
+                </>
+              }
+            >
               {dyeingIssued.map((c) => (
-                <tr key={c.id} style={{ borderBottom: '1px solid var(--border-default)' }}>
-                  <td dir="ltr" style={{ padding: '8px', fontWeight: 700 }}>{c.issSerial}</td>
-                  <td style={{ padding: '8px' }}>{state.parties.find((p) => p.id === c.partyId)?.name}</td>
-                  <td dir="ltr" style={{ padding: '8px', textAlign: 'end' }}>{formatMeters(c.sentQty)}</td>
-                  <td dir="ltr" style={{ padding: '8px', textAlign: 'end', fontWeight: 700 }}>{formatMeters(c.sentQty - c.receivedQty)}</td>
-                </tr>
+                <Row key={c.id}>
+                  <td><Num strong>{c.issSerial}</Num></td>
+                  <td>{state.parties.find((p) => p.id === c.partyId)?.name}</td>
+                  <td className="num"><Num>{formatMeters(c.sentQty)}</Num></td>
+                  <td className="num"><Num strong>{formatMeters(c.sentQty - c.receivedQty)}</Num></td>
+                </Row>
               ))}
-            </tbody>
-          </table>
-        </div>
-      ) : null}
+            </DataTable>
+          </Card>
+        ) : null}
 
-      {tab === 'rcv_dyeing' ? (
-        <div className="solid-card sq-24" style={{ padding: '18px', overflowX: 'auto' }}>
-          <table className="ltr-numerals" style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
-            <thead>
-              <tr style={{ borderBottom: '1px solid var(--border-default)', color: 'var(--text-muted)' }}>
-                <th style={{ padding: '8px', textAlign: 'start' }}>Slip</th>
-                <th style={{ padding: '8px', textAlign: 'start' }}>Dyer</th>
-                <th style={{ padding: '8px', textAlign: 'end' }}>Received</th>
-                <th style={{ padding: '8px', textAlign: 'end' }}>Dyeing Cost</th>
-              </tr>
-            </thead>
-            <tbody>
+        {tab === 'rcv_dyeing' ? (
+          <Card>
+            <DataTable
+              head={
+                <>
+                  <th>{t('colSlip')}</th>
+                  <th>{t('fieldDyer')}</th>
+                  <th className="num">{t('colReceived')}</th>
+                  <th className="num">{t('colDyeingCost')}</th>
+                </>
+              }
+            >
               {dyeingReceived.map((r) => (
-                <tr key={r.id} style={{ borderBottom: '1px solid var(--border-default)' }}>
-                  <td dir="ltr" style={{ padding: '8px', fontWeight: 700 }}>{r.serialNo}</td>
-                  <td style={{ padding: '8px' }}>{state.parties.find((p) => p.id === r.partyId)?.name}</td>
-                  <td dir="ltr" style={{ padding: '8px', textAlign: 'end' }}>{formatMeters(r.outputQty)}</td>
-                  <td dir="ltr" style={{ padding: '8px', textAlign: 'end', fontWeight: 700 }}>{formatRs(r.costPaisa)}</td>
-                </tr>
+                <Row key={r.id}>
+                  <td><Num strong>{r.serialNo}</Num></td>
+                  <td>{state.parties.find((p) => p.id === r.partyId)?.name}</td>
+                  <td className="num"><Num>{formatMeters(r.outputQty)}</Num></td>
+                  <td className="num"><Num strong>{formatRs(r.costPaisa)}</Num></td>
+                </Row>
               ))}
-            </tbody>
-          </table>
-        </div>
-      ) : null}
+            </DataTable>
+          </Card>
+        ) : null}
 
-      {tab === 'waste_barhoti' ? (
-        <div className="solid-card sq-24" style={{ padding: '18px', overflowX: 'auto' }}>
-          <table className="ltr-numerals" style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
-            <thead>
-              <tr style={{ borderBottom: '1px solid var(--border-default)', color: 'var(--text-muted)' }}>
-                <th style={{ padding: '8px', textAlign: 'start' }}>Job</th>
-                <th style={{ padding: '8px', textAlign: 'end' }}>Input</th>
-                <th style={{ padding: '8px', textAlign: 'end' }}>Output</th>
-                <th style={{ padding: '8px', textAlign: 'end' }}>Barhoti / Waste</th>
-              </tr>
-            </thead>
-            <tbody>
+        {tab === 'waste_barhoti' ? (
+          <Card>
+            <DataTable
+              head={
+                <>
+                  <th>{t('colJob')}</th>
+                  <th className="num">{t('colInput')}</th>
+                  <th className="num">{t('colOutput')}</th>
+                  <th className="num">{t('colBarhotiWaste')}</th>
+                </>
+              }
+            >
               {pressingDocs.map((d) => (
-                <tr key={d.id} style={{ borderBottom: '1px solid var(--border-default)' }}>
-                  <td dir="ltr" style={{ padding: '8px', fontWeight: 700 }}>{d.serialNo}</td>
-                  <td dir="ltr" style={{ padding: '8px', textAlign: 'end' }}>{formatMeters(d.inputQty)}</td>
-                  <td dir="ltr" style={{ padding: '8px', textAlign: 'end' }}>{formatMeters(d.outputQty)}</td>
-                  <td dir="ltr" style={{ padding: '8px', textAlign: 'end', fontWeight: 700, color: d.barhotiCm >= 0 ? 'var(--status-success)' : 'var(--status-danger)' }}>
-                    {d.barhotiCm >= 0 ? `+${formatMeters(d.barhotiCm)}` : `-${formatMeters(Math.abs(d.barhotiCm))}`}
+                <Row key={d.id}>
+                  <td><Num strong>{d.serialNo}</Num></td>
+                  <td className="num"><Num>{formatMeters(d.inputQty)}</Num></td>
+                  <td className="num"><Num>{formatMeters(d.outputQty)}</Num></td>
+                  <td className="num" style={{ fontWeight: 700, color: d.barhotiCm >= 0 ? 'var(--status-success)' : 'var(--status-danger)' }}>
+                    <Num>{d.barhotiCm >= 0 ? `+${formatMeters(d.barhotiCm)}` : `-${formatMeters(Math.abs(d.barhotiCm))}`}</Num>
                   </td>
-                </tr>
+                </Row>
               ))}
-            </tbody>
-          </table>
-        </div>
-      ) : null}
+            </DataTable>
+          </Card>
+        ) : null}
 
-      {tab === 'stock' ? (
-        <div className="solid-card sq-24" style={{ padding: '18px', overflowX: 'auto' }}>
-          <table className="ltr-numerals" style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
-            <thead>
-              <tr style={{ borderBottom: '1px solid var(--border-default)', color: 'var(--text-muted)' }}>
-                <th style={{ padding: '8px', textAlign: 'start' }}>Roll ID</th>
-                <th style={{ padding: '8px', textAlign: 'start' }}>Stage</th>
-                <th style={{ padding: '8px', textAlign: 'end' }}>Qty</th>
-                <th style={{ padding: '8px', textAlign: 'end' }}>Stock Value</th>
-              </tr>
-            </thead>
-            <tbody>
+        {tab === 'stock' ? (
+          <Card>
+            <DataTable
+              head={
+                <>
+                  <th>{t('fieldRollId')}</th>
+                  <th>{t('colStage')}</th>
+                  <th className="num">{t('colQty')}</th>
+                  <th className="num">{t('colStockValue')}</th>
+                </>
+              }
+            >
               {stockRolls.map((r) => (
-                <tr key={r.id} style={{ borderBottom: '1px solid var(--border-default)' }}>
-                  <td dir="ltr" style={{ padding: '8px', fontWeight: 700 }}>{r.rollCode}</td>
-                  <td style={{ padding: '8px' }}>{r.stage}</td>
-                  <td dir="ltr" style={{ padding: '8px', textAlign: 'end' }}>{r.suitsCount > 0 ? `${r.suitsCount} suits` : formatMeters(r.metersCm)}</td>
-                  <td dir="ltr" style={{ padding: '8px', textAlign: 'end', fontWeight: 700 }}>{formatRs(r.costPaisa)}</td>
-                </tr>
+                <Row key={r.id}>
+                  <td><Num strong>{r.rollCode}</Num></td>
+                  <td>{t(STAGE_LABEL[r.stage])}</td>
+                  <td className="num"><Num>{r.suitsCount > 0 ? t('unitSuits', { n: r.suitsCount }) : formatMeters(r.metersCm)}</Num></td>
+                  <td className="num"><Num strong>{formatRs(r.costPaisa)}</Num></td>
+                </Row>
               ))}
-            </tbody>
-          </table>
-        </div>
-      ) : null}
+            </DataTable>
+          </Card>
+        ) : null}
+      </TabPanel>
 
       <PrintableDocumentModal doc={printDoc} onClose={() => setPrintDoc(null)} />
-    </div>
+    </Page>
   );
 }
 
 export function SettingsPage() {
   const { t } = useI18n();
-  const { state, mutate, exportBackupJson, importBackupJson, resetDemo } = useFactoryStore();
+  const { state, mutate } = useFactoryStore();
+  const [theme, setTheme] = useState<Theme>(getStoredTheme);
   const [name, setName] = useState(state.companyName);
   const [phone, setPhone] = useState(state.companyPhone);
   const [address, setAddress] = useState(state.companyAddress);
-  const [msg, setMsg] = useState<string | null>(null);
+  const [wholesalePct, setWholesalePct] = useState(String(wholesaleBp(state) / 100));
+  const [msg, setMsg] = useState<BannerMsg>(null);
 
   const handleSave = (e: FormEvent) => {
     e.preventDefault();
@@ -759,70 +816,59 @@ export function SettingsPage() {
       draft.companyName = name;
       draft.companyPhone = phone;
       draft.companyAddress = address;
+      // Settings is an Admin-only screen, so only the owner can change the wholesale discount
+      const pct = Number(wholesalePct);
+      if (Number.isFinite(pct) && pct >= 0 && pct <= 50) draft.wholesaleDiscountBp = Math.round(pct * 100);
     });
-    setMsg('Company settings saved.');
+    setMsg({ tone: 'ok', text: t('msgSettingsSaved') });
   };
 
-  const handleDownloadBackup = () => {
-    const blob = new Blob([exportBackupJson()], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `lom-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+  const chooseTheme = (next: Theme) => {
+    setTheme(next);
+    applyTheme(next);
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-      <div className="solid-card sq-24" style={{ padding: '18px 20px' }}>
-        <h1 className="font-display" style={{ margin: 0, fontSize: '20px' }}>{t('navSettings')}</h1>
-        <p style={{ margin: '4px 0 0 0', fontSize: '13px', color: 'var(--text-muted)' }}>
-          Company details, backup &amp; restore, and demo data controls
-        </p>
-      </div>
-      {msg ? <div className="sq-12" style={{ padding: '10px 14px', background: 'var(--status-success-bg)', color: 'var(--status-success)', fontSize: '13px', fontWeight: 600 }}>{msg}</div> : null}
+    <Page>
+      <PageHeader title={t('navSettings')} sub={t('settingsSub')} />
+      <Banner msg={msg} />
 
-      <form onSubmit={handleSave} className="solid-card sq-24" style={{ padding: '18px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px', alignItems: 'end' }}>
-        <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '12px', fontWeight: 600 }}>
-          <span>Company Name</span>
-          <input value={name} onChange={(e) => setName(e.target.value)} className="sq-12" style={{ padding: '9px 10px', border: '1px solid var(--border-default)' }} />
-        </label>
-        <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '12px', fontWeight: 600 }}>
-          <span>Phone</span>
-          <input value={phone} onChange={(e) => setPhone(e.target.value)} className="sq-12" style={{ padding: '9px 10px', border: '1px solid var(--border-default)' }} />
-        </label>
-        <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '12px', fontWeight: 600 }}>
-          <span>Address</span>
-          <input value={address} onChange={(e) => setAddress(e.target.value)} className="sq-12" style={{ padding: '9px 10px', border: '1px solid var(--border-default)' }} />
-        </label>
-        <SquircleButton type="submit" variant="primary" radius={12}>{t('saveBtn')}</SquircleButton>
-      </form>
-
-      <div className="solid-card sq-24" style={{ padding: '18px', display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
-        <SquircleButton variant="green" radius={12} onClick={handleDownloadBackup}>
-          <Download size={14} /><span>Download JSON Backup</span>
-        </SquircleButton>
-        <label className="sq-12" style={{ padding: '9px 14px', background: 'var(--bg-subtle)', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '13px', fontWeight: 600 }}>
-          <Upload size={14} /><span>Restore JSON Backup</span>
+      <Card onSubmit={handleSave} className="lom-form-grid">
+        <Field label={t('fieldCompanyName')}>
+          <input value={name} onChange={(e) => setName(e.target.value)} className="lom-input sq-12" />
+        </Field>
+        <Field label={t('fieldPhone')}>
+          <input value={phone} onChange={(e) => setPhone(e.target.value)} dir="ltr" inputMode="tel" className="lom-input sq-12" />
+        </Field>
+        <Field label={t('fieldAddress')}>
+          <input value={address} onChange={(e) => setAddress(e.target.value)} className="lom-input sq-12" />
+        </Field>
+        <Field label={t('fieldWholesalePct')}>
           <input
-            type="file"
-            accept=".json"
-            style={{ display: 'none' }}
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              if (!file) return;
-              file.text().then((txt) => {
-                importBackupJson(txt);
-                setMsg('Backup restored successfully.');
-              });
-            }}
+            type="number"
+            min="0"
+            max="50"
+            step="0.5"
+            required
+            value={wholesalePct}
+            onChange={(e) => setWholesalePct(e.target.value)}
+            onBlur={() => setWholesalePct(tidyNumberInput(wholesalePct, 1))}
+            className="lom-input sq-12"
           />
-        </label>
-        <SquircleButton variant="glass" radius={12} onClick={() => { resetDemo(); setMsg('Demo factory data reset.'); }}>
-          <RotateCcw size={14} /><span>Reset Demo Data</span>
-        </SquircleButton>
-      </div>
-    </div>
+          <span className="lom-field-hint">{t('wholesalePctHint')}</span>
+        </Field>
+        <SaveBar>
+          <SquircleButton type="submit" variant="primary" radius={12} size="lg">
+            <Check size={16} />
+            <span>{t('saveBtn')}</span>
+          </SquircleButton>
+        </SaveBar>
+      </Card>
+
+      <Card className="lom-stack">
+        <h2 className="font-display lom-h2" style={{ margin: 0 }}>{t('settingsTheme')}</h2>
+        <ThemeToggle theme={theme} onChange={chooseTheme} label={t('settingsTheme')} lightName={t('themeLight')} darkName={t('themeDark')} />
+      </Card>
+    </Page>
   );
 }

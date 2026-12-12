@@ -30,10 +30,13 @@ export interface NavItemConfig {
   badgeCount?: number;
 }
 
-export const SIDEBAR_ACCORDION_GROUPS: { id: 'production' | 'commercial' | 'accounts'; labelKey: TranslationKey }[] = [
-  { id: 'production', labelKey: 'navGroupProduction' },
+/** Sidebar sections in display order; Home has no heading. */
+export const NAV_SECTIONS: { id: NavGroupId; labelKey: TranslationKey | null }[] = [
+  { id: 'overview', labelKey: null },
   { id: 'commercial', labelKey: 'navGroupCommercial' },
+  { id: 'production', labelKey: 'navGroupProduction' },
   { id: 'accounts', labelKey: 'navGroupAccounts' },
+  { id: 'system', labelKey: 'navGroupSystem' },
 ];
 
 export const NAV_ITEMS: NavItemConfig[] = [

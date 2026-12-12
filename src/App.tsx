@@ -1,26 +1,46 @@
 import { LayoutGroup, useReducedMotion } from 'framer-motion';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState, type ComponentType } from 'react';
 import { ForcePasswordModal } from './components/auth/ForcePasswordModal';
 import { AppShell } from './components/layout/AppShell';
 import type { PreviewUser } from './components/layout/Sidebar';
+import { PageSkeletonFor } from './components/ui/Skeletons';
 import { canAccessPage, type PageId } from './config/navigation';
 import { useI18n, type LangCode } from './i18n';
 import { apiRequest, isApiConfigured, setStoredSessionToken, type ProfileRecord } from './lib/api';
 import { FactoryStoreProvider } from './lib/factoryStore';
-import { CostingPage, ExpensesPage, LedgersPage, ReportsPage, SettingsPage } from './pages/AccountsReportsPages';
-import { PartiesPage, PurchasesPage, SalesPage } from './pages/CommercialPages';
-import { DashboardPage } from './pages/DashboardPage';
+import { loadPreviewPermissions } from './lib/previewPermissions';
 import { LoginPage } from './pages/LoginPage';
-import {
-  CuttingStitchingPage,
-  DyeingPage,
-  KnittingPage,
-  PackagingPage,
-  PressingPage,
-  ProductionBoardPage,
-  StockPage,
-} from './pages/ProductionPages';
-import { UsersAccessPage } from './pages/UsersAccessPage';
+
+// Each page module is its own chunk; all are prefetched right after mount so navigation never waits.
+const PAGE_LOADERS = {
+  dashboard: () => import('./pages/DashboardPage'),
+  production: () => import('./pages/ProductionPages'),
+  commercial: () => import('./pages/CommercialPages'),
+  accounts: () => import('./pages/AccountsReportsPages'),
+  users: () => import('./pages/UsersAccessPage'),
+};
+
+function lazyPage<M extends Record<K, ComponentType<any>>, K extends keyof M & string>(load: () => Promise<M>, name: K) {
+  return lazy(() => load().then((m) => ({ default: m[name] })));
+}
+
+const DashboardPage = lazyPage(PAGE_LOADERS.dashboard, 'DashboardPage');
+const ProductionBoardPage = lazyPage(PAGE_LOADERS.production, 'ProductionBoardPage');
+const KnittingPage = lazyPage(PAGE_LOADERS.production, 'KnittingPage');
+const DyeingPage = lazyPage(PAGE_LOADERS.production, 'DyeingPage');
+const PressingPage = lazyPage(PAGE_LOADERS.production, 'PressingPage');
+const CuttingStitchingPage = lazyPage(PAGE_LOADERS.production, 'CuttingStitchingPage');
+const PackagingPage = lazyPage(PAGE_LOADERS.production, 'PackagingPage');
+const StockPage = lazyPage(PAGE_LOADERS.production, 'StockPage');
+const PurchasesPage = lazyPage(PAGE_LOADERS.commercial, 'PurchasesPage');
+const SalesPage = lazyPage(PAGE_LOADERS.commercial, 'SalesPage');
+const PartiesPage = lazyPage(PAGE_LOADERS.commercial, 'PartiesPage');
+const LedgersPage = lazyPage(PAGE_LOADERS.accounts, 'LedgersPage');
+const ExpensesPage = lazyPage(PAGE_LOADERS.accounts, 'ExpensesPage');
+const CostingPage = lazyPage(PAGE_LOADERS.accounts, 'CostingPage');
+const ReportsPage = lazyPage(PAGE_LOADERS.accounts, 'ReportsPage');
+const SettingsPage = lazyPage(PAGE_LOADERS.accounts, 'SettingsPage');
+const UsersAccessPage = lazyPage(PAGE_LOADERS.users, 'UsersAccessPage');
 
 const PREVIEW_USERS: Record<'admin' | 'employee', PreviewUser> = {
   admin: {
@@ -33,6 +53,7 @@ const PREVIEW_USERS: Record<'admin' | 'employee', PreviewUser> = {
       can_see_cost_profit: true,
       can_give_discount: true,
       can_see_ledgers: true,
+      can_give_wholesale: true,
     },
   },
   employee: {
@@ -45,9 +66,26 @@ const PREVIEW_USERS: Record<'admin' | 'employee', PreviewUser> = {
       can_see_cost_profit: false,
       can_give_discount: false,
       can_see_ledgers: false,
+      can_give_wholesale: false,
     },
   },
 };
+
+/** Preview user with the Admin's saved ticks from Users & access applied (admins always keep full rights). */
+function previewUser(role: 'admin' | 'employee'): PreviewUser {
+  const base = PREVIEW_USERS[role];
+  if (role === 'admin') return base;
+  const saved = loadPreviewPermissions(base.id);
+  return {
+    ...base,
+    flags: {
+      can_see_cost_profit: saved.can_see_cost_profit ?? base.flags.can_see_cost_profit,
+      can_give_discount: saved.can_give_discounts ?? base.flags.can_give_discount,
+      can_see_ledgers: saved.can_see_ledgers ?? base.flags.can_see_ledgers,
+      can_give_wholesale: saved.can_give_wholesale ?? base.flags.can_give_wholesale,
+    },
+  };
+}
 
 const SESSION_ROLE_KEY = 'lom_phase1_preview_role';
 const ACCOUNT_LANG_KEY = 'lom_phase1_account_lang_';
@@ -70,9 +108,12 @@ export function App() {
   const [flightPhase, setFlightPhase] = useState<FlightPhase>(initialRole ? 'ready' : 'login');
   const [heroFlightActive, setHeroFlightActive] = useState<boolean>(false);
   const [activePage, setActivePage] = useState<PageId>('dashboard');
-  const [isSkeletonLoading, setIsSkeletonLoading] = useState<boolean>(Boolean(initialRole));
 
   const timersRef = useRef<number[]>([]);
+
+  useEffect(() => {
+    for (const load of Object.values(PAGE_LOADERS)) void load();
+  }, []);
 
   // Load live Cloudflare D1 session + profile when VITE_API_BASE_URL is configured
   useEffect(() => {
@@ -93,6 +134,7 @@ export function App() {
             can_see_cost_profit: prof.role === 'admin' || prof.can_see_cost_profit,
             can_give_discount: prof.role === 'admin' || prof.can_give_discounts,
             can_see_ledgers: prof.role === 'admin' || prof.can_see_ledgers,
+            can_give_wholesale: prof.role === 'admin' || Boolean(prof.can_give_wholesale),
           },
         };
         setLiveUser(mapped);
@@ -131,17 +173,10 @@ export function App() {
     setLang(savedLang === 'en' || savedLang === 'ur' ? savedLang : baseUser.preferred_lang);
   }, [role, setLang]);
 
-  useEffect(() => {
-    if (!initialRole) return;
-    const id = window.setTimeout(() => setIsSkeletonLoading(false), 620);
-    return () => window.clearTimeout(id);
-  }, [initialRole]);
-
   const finishFlight = useCallback(() => {
     clearTimers();
     setFlightPhase('ready');
     setHeroFlightActive(false);
-    setIsSkeletonLoading(false);
   }, [clearTimers]);
 
   // Allow skipping the login-to-dashboard transition on click or key press
@@ -168,8 +203,6 @@ export function App() {
         setActivePage('dashboard');
         setHeroFlightActive(false);
         setFlightPhase('ready');
-        setIsSkeletonLoading(true);
-        timersRef.current.push(window.setTimeout(() => setIsSkeletonLoading(false), 620));
         return;
       }
 
@@ -184,15 +217,7 @@ export function App() {
           setRole(nextRole);
           setActivePage('dashboard');
           setFlightPhase('flying');
-          setIsSkeletonLoading(true);
         }, 280),
-      );
-
-      // Reveal loaded dashboard cards cleanly after >= 600ms skeleton window
-      timersRef.current.push(
-        window.setTimeout(() => {
-          setIsSkeletonLoading(false);
-        }, 950),
       );
 
       timersRef.current.push(
@@ -219,22 +244,18 @@ export function App() {
     setMustChangePassword(false);
     setHeroFlightActive(false);
     setFlightPhase('login');
-    setIsSkeletonLoading(false);
   }, [clearTimers]);
 
   const handleSelectPage = useCallback(
     (nextPage: PageId) => {
       if (!role) return;
-      const user = PREVIEW_USERS[role];
+      const user = previewUser(role);
       if (!canAccessPage(nextPage, user.role, user.flags)) return;
       if (nextPage === activePage) return;
 
       setActivePage(nextPage);
-      setIsSkeletonLoading(true);
-      clearTimers();
-      timersRef.current.push(window.setTimeout(() => setIsSkeletonLoading(false), 610));
     },
-    [role, activePage, clearTimers],
+    [role, activePage],
   );
 
   const handlePersistLanguage = useCallback(
@@ -261,7 +282,7 @@ export function App() {
     setActivePage('dashboard');
   }, []);
 
-  const currentUser = liveUser ?? (role ? PREVIEW_USERS[role] : null);
+  const currentUser = liveUser ?? (role ? previewUser(role) : null);
   const resolvedPage: PageId =
     currentUser && canAccessPage(activePage, currentUser.role, currentUser.flags)
       ? activePage
@@ -327,9 +348,8 @@ export function App() {
             onSignOut={handleSignOut}
             onPersistLanguage={handlePersistLanguage}
             heroFlightActive={heroFlightActive}
-            isSkeletonLoading={isSkeletonLoading}
           >
-            {renderPage()}
+            <Suspense fallback={<PageSkeletonFor page={resolvedPage} delayMs={250} />}>{renderPage()}</Suspense>
             <ForcePasswordModal
               open={mustChangePassword}
               required

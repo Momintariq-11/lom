@@ -1,8 +1,16 @@
-import { Printer, X } from 'lucide-react';
-import { useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { FileText, Printer, ReceiptText, X } from 'lucide-react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+// Logos are embedded as data URLs (same brand PNGs, untouched) so a printout or PDF can never show a broken image
+import lomLogoColor from '../../assets/brand/lom-logo.png?inline';
+import lomLogoPrint from '../../assets/brand/lom-logo-print.png?inline';
+import solviqxColor from '../../assets/brand/solviqx-wordmark.png?inline';
+import solviqxPrint from '../../assets/brand/solviqx-wordmark-print.png?inline';
 import { useI18n } from '../../i18n';
-import { LomLogo } from '../brand/LomLogo';
-import { SolviqxCredit } from '../brand/SolviqxCredit';
+import { STAMP_LABEL } from '../../i18n/labels';
+import { useFactoryStore } from '../../lib/factoryStore';
+import { SPRING_FAST } from '../../lib/motion';
 import { GlassSurface } from '../ui/GlassSurface';
 import { SquircleButton } from '../ui/SquircleButton';
 
@@ -25,138 +33,321 @@ export interface PrintableDocumentData {
   notes?: string;
 }
 
+type PrintMode = 'thermal' | 'a4';
+
 interface PrintableDocumentModalProps {
   doc: PrintableDocumentData | null;
   onClose: () => void;
+  /** Sale receipts open as a thermal slip; challans, ledgers and reports as A4. */
+  initialMode?: PrintMode;
 }
 
-export function PrintableDocumentModal({ doc, onClose }: PrintableDocumentModalProps) {
+/** "2026-12-12" -> "12 Dec 2026"; anything else is shown as given. */
+export function formatDocDate(value: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  const d = new Date(`${value}T00:00:00`);
+  return Number.isNaN(d.getTime()) ? value : d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+}
+
+const PX_TO_MM = 25.4 / 96;
+
+export function PrintableDocumentModal({ doc, onClose, initialMode = 'a4' }: PrintableDocumentModalProps) {
   const { t } = useI18n();
-  const [mode, setMode] = useState<'a4' | 'thermal'>('a4');
+  const reduced = useReducedMotion();
+  const [mode, setMode] = useState<PrintMode>(initialMode);
+  const [sheetHeightMm, setSheetHeightMm] = useState(200);
+  const sheetRef = useRef<HTMLDivElement>(null);
 
-  if (!doc) return null;
+  // Each time a document opens, start in the mode its caller asked for
+  useEffect(() => {
+    if (doc) setMode(initialMode);
+  }, [doc, initialMode]);
 
-  return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 90,
-        background: 'var(--bg-dim)',
-        display: 'grid',
-        placeItems: 'center',
-        padding: '16px',
-        overflowY: 'auto',
-      }}
-    >
-      <GlassSurface radius={24} style={{ width: '100%', maxWidth: mode === 'a4' ? '720px' : '380px', padding: '20px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginBottom: '14px', flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', gap: '6px' }}>
-            <SquircleButton variant={mode === 'a4' ? 'primary' : 'glass'} size="sm" radius={12} onClick={() => setMode('a4')}>
-              {t('printA4Btn')}
-            </SquircleButton>
-            <SquircleButton variant={mode === 'thermal' ? 'primary' : 'glass'} size="sm" radius={12} onClick={() => setMode('thermal')}>
-              {t('printThermalBtn')}
-            </SquircleButton>
-          </div>
-          <div style={{ display: 'flex', gap: '8px' }}>
-            <SquircleButton variant="green" size="sm" radius={12} onClick={() => window.print()}>
-              <Printer size={14} />
-              <span>Print / PDF</span>
-            </SquircleButton>
-            <button
-              type="button"
-              onClick={onClose}
-              style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: 'var(--text-muted)' }}
-            >
-              <X size={18} />
-            </button>
-          </div>
-        </div>
+  useEffect(() => {
+    if (!doc) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [doc, onClose]);
 
-        {/* Paper-style black-and-white friendly printout */}
-        <div
-          id="lom-printable-sheet"
-          className="sq-16"
-          style={{
-            background: '#FFFFFF',
-            color: '#161614',
-            padding: mode === 'a4' ? '28px' : '16px',
-            border: '1px solid var(--border-default)',
-            fontFamily: mode === 'thermal' ? 'monospace' : 'var(--font-body)',
+  // A thermal roll has no fixed length: size the printed page to the receipt itself
+  useLayoutEffect(() => {
+    const el = sheetRef.current;
+    if (!el || mode !== 'thermal') return;
+    const measure = () => setSheetHeightMm(Math.ceil(el.offsetHeight * PX_TO_MM) + 2);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [mode, doc]);
+
+  const handlePrint = useCallback(async () => {
+    const imgs = Array.from(sheetRef.current?.querySelectorAll('img') ?? []);
+    await Promise.all(imgs.map((img) => (img.complete ? Promise.resolve() : img.decode().catch(() => undefined))));
+    window.print();
+  }, []);
+
+  if (typeof document === 'undefined') return null;
+
+  const pageCss =
+    mode === 'thermal'
+      ? `@page { size: 80mm ${sheetHeightMm}mm; margin: 0; }`
+      : '@page { size: A4 portrait; margin: 14mm; }';
+
+  return createPortal(
+    <AnimatePresence>
+      {doc ? (
+        <motion.div
+          key="lom-print"
+          className="lom-print-portal"
+          role="dialog"
+          aria-modal="true"
+          aria-label={doc.title}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: reduced ? 0 : 0.15 }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) onClose();
           }}
         >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '2px solid #161614', paddingBottom: '12px', marginBottom: '14px' }}>
-            <div>
-              <LomLogo variant="print" height={mode === 'a4' ? 30 : 22} />
-              <div style={{ fontSize: '12px', marginTop: '4px', color: '#5C5B56' }}>
-                {doc.title}
+          <style>{pageCss}</style>
+          <motion.div
+            className="lom-print-dialog"
+            initial={reduced ? false : { opacity: 0, y: 16, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={reduced ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.98 }}
+            transition={SPRING_FAST}
+          >
+            {/* Toolbar: Liquid Glass, never printed */}
+            <GlassSurface radius={24} className="lom-print-chrome" style={{ padding: '8px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+              <div role="tablist" aria-label={t('printBtn')} className="lom-capsule sq-16">
+                {(
+                  [
+                    ['thermal', t('printThermalBtn'), ReceiptText],
+                    ['a4', t('printA4Btn'), FileText],
+                  ] as const
+                ).map(([id, label, Icon]) => {
+                  const active = mode === id;
+                  return (
+                    <button key={id} type="button" role="tab" aria-selected={active} data-active={active} className="lom-capsule-btn" onClick={() => setMode(id)}>
+                      {active ? (
+                        <motion.span layoutId="lom-print-mode-pill" className="lom-capsule-pill" transition={reduced ? { duration: 0 } : SPRING_FAST} />
+                      ) : null}
+                      <Icon size={16} style={{ position: 'relative' }} aria-hidden="true" />
+                      <span style={{ position: 'relative' }}>{label}</span>
+                    </button>
+                  );
+                })}
               </div>
-            </div>
-            <div style={{ textAlign: 'end' }}>
-              <div dir="ltr" style={{ fontWeight: 800, fontSize: '15px' }}>{doc.serialNo}</div>
-              <div dir="ltr" style={{ fontSize: '12px', color: '#5C5B56' }}>{doc.date}</div>
-              {doc.stamp ? (
-                <span
-                  style={{
-                    display: 'inline-block',
-                    marginTop: '6px',
-                    padding: '2px 8px',
-                    border: '1.5px solid #161614',
-                    fontSize: '11px',
-                    fontWeight: 800,
-                    letterSpacing: '0.06em',
-                  }}
-                >
-                  {doc.stamp}
-                </span>
-              ) : null}
-            </div>
-          </div>
+              <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                <SquircleButton variant="green" radius={16} onClick={() => void handlePrint()} style={{ minHeight: '40px' }}>
+                  <Printer size={16} />
+                  <span>{t('printPdfBtn')}</span>
+                </SquircleButton>
+                <button type="button" onClick={onClose} aria-label={t('closeBtn')} className="lom-icon-btn sq-16">
+                  <X size={18} />
+                </button>
+              </div>
+            </GlassSurface>
 
-          <div style={{ fontSize: '13px', marginBottom: '12px' }}>
-            <strong>Party:</strong> {doc.partyName}
-          </div>
+            {mode === 'thermal' ? (
+              <div className="lom-print-stage">
+                {/* Small receipt printer the slip feeds out of (screen only) */}
+                <div className="lom-printer-body sq-24 lom-print-chrome" aria-hidden="true">
+                  <span className="lom-printer-led" />
+                  <span className="lom-printer-slot sq-4" />
+                </div>
+                <div className="lom-paper-feed">
+                  <motion.div
+                    key={`${doc.serialNo}-thermal`}
+                    initial={reduced ? false : { y: '-100%' }}
+                    animate={{ y: 0 }}
+                    transition={reduced ? { duration: 0 } : { duration: 1.3, ease: [0.25, 0.1, 0.25, 1] }}
+                  >
+                    <ThermalReceipt doc={doc} sheetRef={sheetRef} />
+                  </motion.div>
+                </div>
+              </div>
+            ) : (
+              <motion.div
+                key={`${doc.serialNo}-a4`}
+                className="lom-print-stage"
+                initial={reduced ? false : { opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={SPRING_FAST}
+              >
+                <A4Document doc={doc} sheetRef={sheetRef} />
+              </motion.div>
+            )}
+          </motion.div>
+        </motion.div>
+      ) : null}
+    </AnimatePresence>,
+    document.body,
+  );
+}
 
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12.5px', marginBottom: '14px' }}>
-            <thead>
-              <tr style={{ borderBottom: '1px solid #161614' }}>
-                <th style={{ padding: '6px 4px', textAlign: 'start' }}>Item</th>
-                <th style={{ padding: '6px 4px', textAlign: 'end' }}>Qty</th>
-                <th style={{ padding: '6px 4px', textAlign: 'end' }}>Rate</th>
-                <th style={{ padding: '6px 4px', textAlign: 'end' }}>Amount</th>
-              </tr>
-            </thead>
-            <tbody>
-              {doc.items.map((item, idx) => (
-                <tr key={idx} style={{ borderBottom: '1px solid #E2DFD7' }}>
-                  <td style={{ padding: '6px 4px' }}>{item.label}</td>
-                  <td dir="ltr" style={{ padding: '6px 4px', textAlign: 'end' }}>{item.qty}</td>
-                  <td dir="ltr" style={{ padding: '6px 4px', textAlign: 'end' }}>{item.rate}</td>
-                  <td dir="ltr" style={{ padding: '6px 4px', textAlign: 'end', fontWeight: 600 }}>{item.amount}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+interface SheetProps {
+  doc: PrintableDocumentData;
+  sheetRef: React.RefObject<HTMLDivElement | null>;
+}
 
-          <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '2px solid #161614', paddingTop: '10px', fontWeight: 800, fontSize: '15px' }}>
-            <span>{doc.totalLabel}</span>
-            <span dir="ltr">{doc.totalValue}</span>
-          </div>
+/** "Engineered by" set in Orbitron beside the SOLVIQX wordmark image, bottom-aligned as one lockup. */
+function SolviqxFooter({ color }: { color: boolean }) {
+  return (
+    <div className="lom-doc-credit" dir="ltr">
+      <span className="lom-orbitron">Engineered by</span>
+      <img src={color ? solviqxColor : solviqxPrint} alt="SOLVIQX" draggable={false} />
+    </div>
+  );
+}
 
-          {doc.notes ? (
-            <div style={{ marginTop: '10px', fontSize: '12px', color: '#5C5B56' }}>
-              Notes: {doc.notes}
-            </div>
-          ) : null}
+function Stamp({ stamp, date }: { stamp: NonNullable<PrintableDocumentData['stamp']>; date: string }) {
+  const { t } = useI18n();
+  return (
+    <span className={`lom-doc-stamp sq-8 ${stamp === 'CANCELLED' ? 'is-cancelled' : ''}`}>
+      {t(STAMP_LABEL[stamp])} · <span className="ltr-numerals">{formatDocDate(date)}</span>
+    </span>
+  );
+}
 
-          <div style={{ marginTop: '20px', paddingTop: '10px', borderTop: '1px dashed #6E6C66', display: 'flex', justifyContent: 'center' }}>
-            <SolviqxCredit variant="print" align="center" />
+/** 80 mm thermal slip: logo, company, serial & date, items, total, stamp, credit. */
+function ThermalReceipt({ doc, sheetRef }: SheetProps) {
+  const { t } = useI18n();
+  const { state } = useFactoryStore();
+  return (
+    <div id="lom-printable-sheet" ref={sheetRef} className="lom-receipt">
+      <div className="lom-receipt-head">
+        <img src={lomLogoPrint} alt="LOM" className="lom-receipt-logo" draggable={false} />
+        <div className="lom-receipt-company">{state.companyName}</div>
+        <div className="lom-receipt-muted">{state.companyAddress}</div>
+        <div className="lom-receipt-muted ltr-numerals">{state.companyPhone}</div>
+      </div>
+
+      <div className="lom-receipt-rule" />
+      <div className="lom-receipt-title">{doc.title}</div>
+      <div className="lom-receipt-row">
+        <span>{t('printNoLabel')}</span>
+        <strong className="ltr-numerals">{doc.serialNo}</strong>
+      </div>
+      <div className="lom-receipt-row">
+        <span>{t('fieldDate')}</span>
+        <span className="ltr-numerals">{formatDocDate(doc.date)}</span>
+      </div>
+      <div className="lom-receipt-row">
+        <span>{t('fieldParty')}</span>
+        <span style={{ textAlign: 'end' }}>{doc.partyName}</span>
+      </div>
+
+      <div className="lom-receipt-rule" />
+      {doc.items.map((item, idx) => (
+        <div key={idx} className="lom-receipt-item">
+          <div className="lom-receipt-item-label">{item.label}</div>
+          <div className="lom-receipt-row">
+            <span className="ltr-numerals lom-receipt-muted">
+              {item.qty}
+              {item.rate && item.rate !== '—' ? ` × ${item.rate}` : ''}
+            </span>
+            <span className="ltr-numerals">{item.amount}</span>
           </div>
         </div>
-      </GlassSurface>
+      ))}
+
+      <div className="lom-receipt-rule" />
+      <div className="lom-receipt-row lom-receipt-total">
+        <span>{doc.totalLabel}</span>
+        <span className="ltr-numerals">{doc.totalValue}</span>
+      </div>
+      {doc.stamp ? (
+        <div style={{ display: 'flex', justifyContent: 'center', marginTop: '8px' }}>
+          <Stamp stamp={doc.stamp} date={doc.date} />
+        </div>
+      ) : null}
+      {doc.notes ? <div className="lom-receipt-muted" style={{ marginTop: '8px' }}>{doc.notes}</div> : null}
+
+      <div className="lom-receipt-rule" />
+      <div className="lom-receipt-thanks">{t('printThanks')}</div>
+      <SolviqxFooter color={false} />
+    </div>
+  );
+}
+
+/** A4 portrait invoice / voucher on a single page. */
+function A4Document({ doc, sheetRef }: SheetProps) {
+  const { t } = useI18n();
+  const { state } = useFactoryStore();
+  return (
+    <div id="lom-printable-sheet" ref={sheetRef} className="lom-a4">
+      <header className="lom-a4-head">
+        <div>
+          <img src={lomLogoColor} alt="LOM" className="lom-a4-logo" draggable={false} />
+          <div className="lom-a4-company">{state.companyName}</div>
+          <div className="lom-receipt-muted">{state.companyAddress}</div>
+          <div className="lom-receipt-muted ltr-numerals">{state.companyPhone}</div>
+        </div>
+        <div className="lom-a4-meta">
+          <div className="lom-a4-title">{doc.title}</div>
+          <div className="lom-receipt-row">
+            <span>{t('printNoLabel')}</span>
+            <strong className="ltr-numerals">{doc.serialNo}</strong>
+          </div>
+          <div className="lom-receipt-row">
+            <span>{t('fieldDate')}</span>
+            <span className="ltr-numerals">{formatDocDate(doc.date)}</span>
+          </div>
+        </div>
+      </header>
+
+      <div className="lom-a4-party">
+        <span className="lom-receipt-muted">{t('fieldParty')}</span>
+        <strong>{doc.partyName}</strong>
+      </div>
+
+      <table className="lom-a4-table">
+        <thead>
+          <tr>
+            <th style={{ width: '32px' }}>#</th>
+            <th>{t('fieldItem')}</th>
+            <th className="num">{t('colQty')}</th>
+            <th className="num">{t('fieldRate')}</th>
+            <th className="num">{t('colAmount')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {doc.items.map((item, idx) => (
+            <tr key={idx}>
+              <td className="ltr-numerals">{idx + 1}</td>
+              <td>{item.label}</td>
+              <td className="num"><span className="ltr-numerals">{item.qty}</span></td>
+              <td className="num"><span className="ltr-numerals">{item.rate}</span></td>
+              <td className="num"><strong className="ltr-numerals">{item.amount}</strong></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      <div className="lom-a4-total-row">
+        <div>{doc.stamp ? <Stamp stamp={doc.stamp} date={doc.date} /> : null}</div>
+        <div className="lom-a4-total">
+          <span>{doc.totalLabel}</span>
+          <strong className="ltr-numerals">{doc.totalValue}</strong>
+        </div>
+      </div>
+
+      {doc.notes ? (
+        <p className="lom-receipt-muted" style={{ marginTop: '16px' }}>
+          {t('printNotesLabel')} {doc.notes}
+        </p>
+      ) : null}
+
+      <footer className="lom-a4-foot">
+        <span className="lom-receipt-muted">{t('printThanks')}</span>
+        <SolviqxFooter color />
+      </footer>
     </div>
   );
 }

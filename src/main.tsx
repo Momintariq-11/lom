@@ -12,6 +12,7 @@ import '@fontsource/noto-naskh-arabic/600.css';
 import '@fontsource/noto-naskh-arabic/700.css';
 import '@fontsource/noto-nastaliq-urdu/400.css';
 import '@fontsource/noto-nastaliq-urdu/700.css';
+import '@fontsource/orbitron/500.css';
 import './styles/tokens.css';
 import './styles/global.css';
 
@@ -19,6 +20,9 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { App } from './App';
 import { I18nProvider } from './i18n';
+import { applyTheme, getStoredTheme } from './lib/theme';
+
+applyTheme(getStoredTheme());
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

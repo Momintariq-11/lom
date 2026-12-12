@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { en } from './en';
+import { interpolate, isolateForRtl } from './index';
 import { ur } from './ur';
 
 describe('LOM English & Urdu translation parity', () => {
@@ -28,5 +29,24 @@ describe('LOM English & Urdu translation parity', () => {
       expect(val, `Urdu brand transliteration detected in ${key}`).not.toContain('لوم');
     }
     expect(ur.loginTitle).toContain('LOM');
+  });
+
+  it('uses the same {placeholders} in English and Urdu for every key', () => {
+    const vars = (v: string) => (v.match(/\{\w+\}/g) ?? []).sort();
+    for (const key of enKeys) {
+      expect(vars(ur[key as keyof typeof ur]), `Placeholder mismatch in ${key}`).toEqual(vars(en[key as keyof typeof en]));
+    }
+  });
+
+  it('interpolates placeholders and keeps unknown ones visible', () => {
+    expect(interpolate('Invoice {serial} saved ({total}).', { serial: 'SAL-0001', total: 'Rs 500' })).toBe('Invoice SAL-0001 saved (Rs 500).');
+    expect(interpolate('{n} suits', { n: 0 })).toBe('0 suits');
+    expect(interpolate('Pending {qty}', {})).toBe('Pending {qty}');
+    expect(interpolate('No vars')).toBe('No vars');
+  });
+
+  it('isolates inserted values for Urdu so LTR numbers keep their brackets in place', () => {
+    expect(interpolate(ur.msgInvoiceSaved, isolateForRtl({ serial: 'SAL-1', total: 'Rs 500' }))).toContain('(\u2068Rs 500\u2069)');
+    expect(isolateForRtl(undefined)).toBeUndefined();
   });
 });

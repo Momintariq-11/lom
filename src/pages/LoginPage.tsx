@@ -82,7 +82,8 @@ export function LoginPage({ isFlying, onSkipFlight, onLoginSuccess }: LoginPageP
             }}
           >
             <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-strong)', paddingInlineStart: '4px' }}>
-              LOM · {t('appTagline')}
+              {/* LOM stays an isolated LTR run so the line reads correctly in Urdu */}
+              <bdi dir="ltr">LOM</bdi> · {t('appTagline')}
             </span>
             <SquircleButton
               variant="glass"
@@ -122,7 +123,9 @@ export function LoginPage({ isFlying, onSkipFlight, onLoginSuccess }: LoginPageP
               }
               transition={reduced ? FADE_QUICK : SPRING_LOGO_FLIGHT}
             >
-              <LomLogo variant="stacked" height={96} />
+              <span className="lom-brand-plate">
+                <LomLogo variant="stacked" height={96} />
+              </span>
             </motion.div>
 
             <motion.div
@@ -146,20 +149,6 @@ export function LoginPage({ isFlying, onSkipFlight, onLoginSuccess }: LoginPageP
               transition={FADE_QUICK}
               style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}
             >
-              {/* Phase 1 UI Preview notice */}
-              <div
-                className="sq-12"
-                style={{
-                  padding: '10px 12px',
-                  background: 'var(--status-info-bg)',
-                  color: 'var(--status-info)',
-                  fontSize: '12px',
-                  fontWeight: 600,
-                }}
-              >
-                {t('phaseOnePreviewNotice')}
-              </div>
-
               {error ? (
                 <div
                   className="sq-12"
@@ -260,18 +249,6 @@ export function LoginPage({ isFlying, onSkipFlight, onLoginSuccess }: LoginPageP
 
               {!apiLive ? (
                 <>
-                  <div
-                    className="sq-12"
-                    style={{
-                      padding: '8px 10px',
-                      background: 'var(--bg-subtle)',
-                      fontSize: '11.5px',
-                      color: 'var(--text-muted)',
-                      textAlign: 'center',
-                    }}
-                  >
-                    {t('supabasePreviewBanner')}
-                  </div>
                   <div style={{ display: 'flex', gap: '8px', borderTop: '1px solid var(--border-default)', paddingTop: '12px' }}>
                     <SquircleButton
                       variant="green"
@@ -298,7 +275,9 @@ export function LoginPage({ isFlying, onSkipFlight, onLoginSuccess }: LoginPageP
               ) : null}
 
               <div style={{ display: 'flex', justifyContent: 'center', paddingTop: '4px' }}>
-                <SolviqxCredit align="center" />
+                <span className="lom-brand-plate">
+                  <SolviqxCredit align="center" />
+                </span>
               </div>
             </motion.div>
           ) : (

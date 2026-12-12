@@ -2,8 +2,11 @@ appId: com.solviqx.lom.textile
 productName: LOM Textile Factory
 copyright: Copyright © 2026 Solviqx
 electronDist: node_modules/electron/dist
+afterPack: scripts/strip-xattrs.cjs
 directories:
-  output: release
+  # ".nosync" keeps iCloud Drive (synced Desktop) out of the build folder; iCloud re-adding Finder
+  # metadata mid-build is what makes codesign fail with "detritus not allowed"
+  output: release.nosync
 files:
   - dist/**/*
   - dist-electron/**/*

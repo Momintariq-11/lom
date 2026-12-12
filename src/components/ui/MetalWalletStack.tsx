@@ -19,7 +19,6 @@ interface CardSpec {
   mutedColor: string;
   badgeBg: string;
   badgeBorder: string;
-  invertLogo: boolean;
   chipColor: string;
   accountTag: string;
 }
@@ -76,7 +75,6 @@ export function MetalWalletStack({
       mutedColor: 'rgba(255,255,255,0.82)',
       badgeBg: 'rgba(255,255,255,0.14)',
       badgeBorder: 'rgba(255,255,255,0.24)',
-      invertLogo: true,
       chipColor: 'rgba(255,255,255,0.75)',
       accountTag: 'AR · SHOPS & WHOLESALE',
     },
@@ -90,7 +88,6 @@ export function MetalWalletStack({
       mutedColor: 'var(--text-muted)',
       badgeBg: 'var(--bg-subtle)',
       badgeBorder: 'var(--border-default)',
-      invertLogo: false,
       chipColor: 'var(--text-body)',
       accountTag: '1020 · MEEZAN / RAAST',
     },
@@ -104,7 +101,6 @@ export function MetalWalletStack({
       mutedColor: 'rgba(255,255,255,0.8)',
       badgeBg: 'rgba(255,255,255,0.12)',
       badgeBorder: 'rgba(255,255,255,0.22)',
-      invertLogo: true,
       chipColor: 'rgba(255,255,255,0.78)',
       accountTag: '1010 · CASH DRAWER',
     },
@@ -336,14 +332,9 @@ export function MetalWalletStack({
                 )}
               </div>
 
-              <div
-                style={{
-                  opacity: 0.92,
-                  filter: card.invertLogo ? 'brightness(0) invert(1)' : 'none',
-                }}
-              >
-                <LomLogo variant="print" height={17} />
-              </div>
+              <span className="lom-card-logo-plate sq-8">
+                <LomLogo variant="sidebar" height={16} />
+              </span>
             </div>
           </motion.div>
         );

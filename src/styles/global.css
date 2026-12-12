@@ -93,27 +93,21 @@ th.ltr-numerals {
 /* Continuous Squircle Corners (ONLY 4, 8, 12, 16, 24, 32 px scale) */
 .sq-4 {
   border-radius: var(--radius-4);
-  corner-shape: squircle;
 }
 .sq-8 {
   border-radius: var(--radius-8);
-  corner-shape: squircle;
 }
 .sq-12 {
   border-radius: var(--radius-12);
-  corner-shape: squircle;
 }
 .sq-16 {
   border-radius: var(--radius-16);
-  corner-shape: squircle;
 }
 .sq-24 {
   border-radius: var(--radius-24);
-  corner-shape: squircle;
 }
 .sq-32 {
   border-radius: var(--radius-32);
-  corner-shape: squircle;
 }
 
 /* Liquid Glass (Sidebar, Toolbars, Modals, Popovers ONLY — never tables) */
@@ -169,7 +163,6 @@ th.ltr-numerals {
   pointer-events: none;
   z-index: 3;
   border-radius: inherit;
-  corner-shape: inherit;
   padding: 1.5px;
   background: linear-gradient(180deg, var(--metal-edge-top) 0%, var(--metal-edge-bottom) 100%);
   -webkit-mask:
@@ -253,6 +246,475 @@ table.lom-table tr:last-child td {
   animation: lom-shimmer 1.3s infinite ease-in-out;
 }
 
+/* ============================================================================
+   Dark theme — a separate layer over tokens.css (which stays untouched).
+   --ink / --on-ink are the "primary button" pair: dark-on-light by day, light-on-dark at night.
+   ============================================================================ */
+:root {
+  --ink: var(--text-strong);
+  --on-ink: var(--text-on-dark);
+  color-scheme: light;
+}
+html[data-theme='dark'] {
+  /* Obsidian: deep blue-black volcanic glass with a faint cool sheen and a soft brand-green glow */
+  color-scheme: dark;
+  --bg-page-silver:
+    radial-gradient(1100px 560px at 12% -8%, rgba(126, 138, 178, 0.16), transparent 62%),
+    radial-gradient(900px 520px at 105% 108%, rgba(42, 81, 66, 0.22), transparent 60%),
+    linear-gradient(160deg, #0d0e13 0%, #08090c 55%, #0b0c11 100%);
+  --bg-page-fallback: #08090c;
+  --bg-card: #121319;
+  --bg-subtle: #1a1c24;
+  --border-default: #262935;
+  --text-strong: #f1efea;
+  --text-body: #b9bac3;
+  --text-muted: #8b8e9a;
+  --text-on-silver: #a3a5b0;
+  --brand-green: #2b5a48;
+  --status-success: #5fc993;
+  --status-success-bg: #13281d;
+  --status-warn: #e6bb5c;
+  --status-warn-bg: #2d240e;
+  --status-danger: #f2806f;
+  --status-danger-bg: #331915;
+  --status-info: #8fb8e6;
+  --status-info-bg: #14233a;
+  --glass-fill: rgba(22, 24, 32, 0.58);
+  --glass-inner-edge: inset 0 1px 0 rgba(255, 255, 255, 0.08), inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+  --glass-shadow: 0 12px 32px -8px rgba(0, 0, 0, 0.7);
+  --modal-dim: rgba(4, 5, 8, 0.62);
+  --shadow-card: 0 10px 24px -8px rgba(0, 0, 0, 0.65);
+  --shadow-xs: 0 2px 8px -2px rgba(0, 0, 0, 0.6);
+  /* primary buttons: pearl on obsidian */
+  --ink: #ece7da;
+  --on-ink: #121319;
+}
+/* Obsidian cards: a faint lit top edge like polished stone */
+html[data-theme='dark'] .solid-card {
+  background: linear-gradient(180deg, #16171e 0%, #111218 100%);
+  border-color: rgba(255, 255, 255, 0.06);
+  box-shadow: var(--shadow-card), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+.lom-brand-plate {
+  display: inline-flex;
+  align-items: center;
+}
+/* Logos keep their own colours: on dark surfaces they sit on a light plate instead of being recoloured */
+html[data-theme='dark'] .lom-brand-plate {
+  padding: 4px 8px;
+  background: rgba(255, 255, 255, 0.94);
+  border-radius: var(--radius-8);
+}
+/* SolviqxCredit sets its text colour inline; keep "Engineered by" readable on the light plate */
+html[data-theme='dark'] .lom-brand-plate > span {
+  color: #5c5b56 !important;
+}
+html[data-theme='dark'] .lom-skeleton::after {
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.06) 50%, transparent 100%);
+}
+html[data-theme='dark'] .lom-capsule-btn:not([data-active]):not(span):hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+/* Page kit — shared layout for Production / Commercial / Accounts / Users screens (4px grid) */
+.lom-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.lom-card {
+  padding: 16px 20px;
+}
+
+.lom-page-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.lom-h1 {
+  margin: 0;
+  font-size: 20px;
+}
+
+.lom-h2 {
+  margin: 0 0 12px 0;
+  font-size: 15px;
+}
+
+.lom-sub {
+  margin: 4px 0 0 0;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.lom-muted {
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.lom-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.lom-banner {
+  padding: 12px 16px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.lom-banner-ok {
+  background: var(--status-success-bg);
+  color: var(--status-success);
+}
+.lom-banner-err {
+  background: var(--status-danger-bg);
+  color: var(--status-danger);
+}
+
+.lom-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(168px, 1fr));
+  gap: 12px;
+  /* top-aligned so a field with a hint line underneath never pushes its input out of line */
+  align-items: start;
+}
+
+.lom-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.lom-split {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 16px;
+}
+
+.lom-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-body);
+}
+
+.lom-input {
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-default);
+  background: var(--bg-card);
+  color: var(--text-strong);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease;
+}
+.lom-field-hint {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--status-info);
+}
+.lom-field-hint-lock {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-muted);
+}
+.lom-input[readonly],
+.lom-input:disabled {
+  background: var(--bg-subtle);
+  color: var(--text-body);
+  cursor: not-allowed;
+}
+.lom-input:focus-visible {
+  outline: none;
+  border-color: var(--brand-green);
+  box-shadow: 0 0 0 3px var(--status-success-bg);
+}
+
+.lom-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--bg-subtle);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.lom-badge {
+  display: inline-block;
+  padding: 4px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+table.lom-table th.num,
+table.lom-table td.num {
+  text-align: end;
+}
+/* Serials and Rs amounts never break mid-value; the table scrolls sideways instead */
+table.lom-table .ltr-numerals {
+  white-space: nowrap;
+}
+table.lom-table td.strong {
+  font-weight: 700;
+}
+.lom-table-wrap {
+  -webkit-overflow-scrolling: touch;
+}
+.lom-row-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+/* Directional icons point the reading way in Urdu */
+html[dir='rtl'] .flip-rtl {
+  transform: scaleX(-1);
+}
+
+/* Arabic-script headers must not be letter-spaced (it breaks letter joining) */
+html[dir='rtl'] table.lom-table th {
+  font-family: var(--font-urdu-ui), var(--font-body);
+  font-size: 12px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.lom-segmented {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 2px;
+  align-self: flex-start;
+  max-width: 100%;
+}
+.lom-seg-btn {
+  position: relative;
+  border: 0;
+  background: transparent;
+  min-height: 36px;
+  border-radius: calc(var(--radius-16) - 2px);
+  padding: 8px 14px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-body);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 150ms ease;
+}
+.lom-seg-btn[data-active='true'] {
+  color: var(--on-ink);
+}
+.lom-seg-pill {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--ink);
+}
+.lom-seg-btn:focus-visible,
+.lom-select-card:focus-visible {
+  outline: 2px solid var(--brand-green);
+  outline-offset: 2px;
+}
+
+.lom-board-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.lom-users-grid {
+  display: grid;
+  grid-template-columns: minmax(240px, 1fr) minmax(0, 2fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.lom-select-card {
+  text-align: start;
+  padding: 12px 16px;
+  border: 1px solid var(--border-default);
+  background: var(--bg-card);
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  font: inherit;
+  transition:
+    border-color 150ms ease,
+    background-color 150ms ease;
+}
+.lom-select-card[aria-pressed='true'] {
+  border-color: var(--brand-green);
+  background: var(--bg-subtle);
+}
+
+@media (max-width: 960px) {
+  .lom-users-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 600px) {
+  .lom-card {
+    padding: 16px;
+  }
+  .lom-h1 {
+    font-size: 18px;
+  }
+  .lom-form-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .lom-form-grid > button,
+  .lom-form-grid > .lom-span-all {
+    grid-column: 1 / -1;
+  }
+  .lom-actions {
+    width: 100%;
+  }
+  table.lom-table th,
+  table.lom-table td {
+    padding: 8px 12px;
+  }
+  .lom-segmented {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    align-self: stretch;
+  }
+}
+
+/* Simple mode — pre-filled ("Auto") fields, hint line and the big Save bar */
+.lom-field-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.lom-auto-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px;
+  font-size: 10.5px;
+  font-weight: 700;
+  background: var(--status-info-bg);
+  color: var(--status-info);
+  animation: lom-fade-in 200ms ease both;
+}
+.lom-field[data-auto='true'] .lom-input {
+  background: var(--bg-subtle);
+}
+@keyframes lom-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.lom-form-hint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--status-info);
+}
+
+.lom-span-all {
+  grid-column: 1 / -1;
+}
+
+.lom-savebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-default);
+}
+.lom-savebar-value {
+  font-size: 24px;
+  margin-top: 4px;
+}
+.lom-savebar > button {
+  min-height: 48px;
+  padding: 12px 24px;
+  font-size: 15px;
+}
+
+/* Sidebar: scroll region with the scrollbar on the far side and a reserved gutter, so rows never shift */
+.lom-nav-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  padding-inline: 2px;
+}
+.lom-nav-group {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 40px;
+  padding: 8px 8px 8px 12px;
+  padding-inline-start: 12px;
+  padding-inline-end: 8px;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease;
+}
+.lom-nav-group:hover,
+.lom-nav-group[aria-expanded='true'] {
+  color: var(--text-strong);
+}
+.lom-nav-group:hover {
+  background: var(--glass-fill);
+}
+.lom-nav-group:focus-visible {
+  outline: 2px solid var(--brand-green);
+  outline-offset: 2px;
+}
+
+@media (max-width: 600px) {
+  .lom-savebar > button {
+    width: 100%;
+  }
+  /* Phone top bar: keep only Menu, Admin/Staff switch, language, alerts and New sale */
+  .topbar-hide-phone {
+    display: none !important;
+  }
+}
+
 /* Responsive Desktop <-> Phone/Tablet */
 .desktop-sidebar-shell {
   display: block;
@@ -313,6 +775,659 @@ table.lom-table tr:last-child td {
   .lom-skeleton::after {
     animation: none;
     display: none;
+  }
+}
+
+/* Dashboard production snapshot: one clean row per lot */
+.lom-lot-row {
+  padding: 12px 16px;
+  background: var(--bg-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.lom-lot-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.lom-lot-shade {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+.lom-lot-where {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+.lom-lot-fault {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--status-warn-bg);
+  color: var(--status-warn);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.lom-lot-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.lom-fact {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 4px 10px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-default);
+  font-size: 12px;
+}
+
+/* Lot shade: swatch + colour picker */
+.lom-swatch {
+  display: inline-block;
+  flex-shrink: 0;
+  border-radius: var(--radius-4);
+  border: 1px solid rgba(22, 22, 20, 0.18);
+  vertical-align: middle;
+}
+.lom-color-input {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 2px 12px 2px 2px;
+  padding-inline: 2px 12px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-12);
+  background: var(--bg-card);
+  font-size: 13px;
+}
+.lom-field[data-auto='true'] .lom-color-input {
+  background: var(--bg-subtle);
+}
+.lom-color-input input[type='color'] {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: calc(var(--radius-12) - 2px);
+  background: none;
+  cursor: pointer;
+}
+.lom-color-input input[type='color']::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+.lom-color-input input[type='color']::-webkit-color-swatch {
+  border: 1px solid rgba(22, 22, 20, 0.18);
+  border-radius: calc(var(--radius-12) - 2px);
+}
+
+/* Factory floor: full-size stage-coloured cards stacked behind the white card, edges peeking out at the side
+   like a stack of credit cards (mirrored in Urdu via --stack-dir) */
+.lom-stacked-card {
+  --stack-dir: 1;
+  position: relative;
+  margin-inline-end: 14px;
+  margin-bottom: 10px;
+}
+html[dir='rtl'] .lom-stacked-card {
+  --stack-dir: -1;
+}
+.lom-stacked-card::before,
+.lom-stacked-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-24);
+  background: var(--stack-color);
+  box-shadow: var(--shadow-xs);
+  z-index: 0;
+  transition: transform 250ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+/* back card: furthest out, lighter */
+.lom-stacked-card::before {
+  opacity: 0.45;
+  transform: translate(calc(var(--stack-dir) * 14px), 10px) rotate(calc(var(--stack-dir) * 2deg));
+}
+/* middle card */
+.lom-stacked-card::after {
+  opacity: 0.9;
+  transform: translate(calc(var(--stack-dir) * 7px), 5px) rotate(calc(var(--stack-dir) * 1deg));
+}
+.lom-stacked-card:hover::before {
+  transform: translate(calc(var(--stack-dir) * 18px), 12px) rotate(calc(var(--stack-dir) * 3deg));
+}
+.lom-stacked-card:hover::after {
+  transform: translate(calc(var(--stack-dir) * 9px), 6px) rotate(calc(var(--stack-dir) * 1.5deg));
+}
+.lom-stacked-card > .lom-card {
+  position: relative;
+  z-index: 1;
+}
+
+/* Wallet card issuer plate: the full-colour LOM logo on a light squircle, never recoloured */
+.lom-card-logo-plate {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 10px;
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 1px 2px rgba(22, 22, 20, 0.18), inset 0 0 0 1px rgba(255, 255, 255, 0.6);
+  flex-shrink: 0;
+}
+
+/* ===== Concentric capsules (iOS language): 2px inset all round, inner radius = outer - 2px ===== */
+.lom-capsule {
+  display: inline-flex;
+  align-items: stretch;
+  gap: 2px;
+  padding: 2px;
+  background: var(--glass-fill);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-inner-edge), var(--shadow-xs);
+  border: 1px solid var(--border-default);
+}
+.lom-capsule-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 0;
+  background: transparent;
+  border-radius: calc(var(--radius-16) - 2px);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-body);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 150ms ease;
+}
+.lom-capsule-btn[data-active='true'] {
+  color: var(--on-ink);
+}
+.lom-capsule-pill {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--ink);
+}
+/* Theme switch: small iPhone-style toggle, rounded squares (track 8px, knob 6px = 2px inset, concentric) */
+.lom-theme-toggle {
+  position: relative;
+  width: 60px;
+  height: 32px;
+  padding: 2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  border: 1px solid rgba(22, 22, 20, 0.14);
+  border-radius: var(--radius-8);
+  background: linear-gradient(135deg, #fff8e6 0%, #f3ead6 55%, #e6dcc6 100%);
+  cursor: pointer;
+  overflow: hidden;
+  transition:
+    background 350ms ease,
+    border-color 350ms ease;
+}
+.lom-theme-toggle[data-dark='true'] {
+  justify-content: flex-end;
+  background: linear-gradient(135deg, #20232f 0%, #10121a 55%, #06070a 100%);
+  border-color: rgba(255, 255, 255, 0.12);
+}
+.lom-theme-toggle:focus-visible {
+  outline: 2px solid var(--brand-green);
+  outline-offset: 2px;
+}
+.lom-theme-knob {
+  position: relative;
+  z-index: 1;
+  width: 26px;
+  height: 26px;
+  border-radius: calc(var(--radius-8) - 2px);
+  display: grid;
+  place-items: center;
+  background: #ffffff;
+  color: #d9900f;
+  box-shadow: 0 1px 3px rgba(22, 22, 20, 0.25);
+  transition:
+    background 350ms ease,
+    color 350ms ease;
+}
+.lom-theme-toggle[data-dark='true'] .lom-theme-knob {
+  background: #2c303d;
+  color: #ece7da;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.6), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+.lom-theme-icon {
+  display: grid;
+  place-items: center;
+}
+/* tiny stars on the empty side of the track at night */
+.lom-theme-stars {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 350ms ease;
+  background:
+    radial-gradient(1px 1px at 9px 9px, #ffffff, transparent),
+    radial-gradient(1px 1px at 17px 20px, #ffffff, transparent),
+    radial-gradient(1.5px 1.5px at 24px 8px, #ffffff, transparent),
+    radial-gradient(1px 1px at 12px 24px, rgba(255, 255, 255, 0.7), transparent);
+}
+html[dir='rtl'] .lom-theme-stars {
+  transform: scaleX(-1);
+}
+.lom-theme-toggle[data-dark='true'] .lom-theme-stars {
+  opacity: 1;
+}
+
+.lom-icon-btn {
+  width: 40px;
+  height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border-default);
+  background: var(--glass-fill);
+  color: var(--text-strong);
+  cursor: pointer;
+}
+.lom-capsule-btn:focus-visible,
+.lom-icon-btn:focus-visible {
+  outline: 2px solid var(--brand-green);
+  outline-offset: 2px;
+}
+
+/* Top bar: transparent strip of floating glass capsules */
+.lom-topbar {
+  position: sticky;
+  top: 12px;
+  z-index: 25;
+  margin-bottom: 16px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.lom-topbar-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.lom-capsule-btn:not([data-active]):not(span):hover {
+  background: rgba(255, 255, 255, 0.55);
+}
+.lom-capsule-btn.mobile-nav-shell {
+  display: none;
+}
+@media (max-width: 960px) {
+  .lom-capsule-btn.mobile-nav-shell {
+    display: inline-flex;
+  }
+}
+
+/* ===== Print preview dialog ===== */
+.lom-print-portal {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: var(--modal-dim);
+  display: grid;
+  place-items: start center;
+  padding: 24px 16px;
+  overflow-y: auto;
+}
+.lom-print-dialog {
+  width: 100%;
+  max-width: 800px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+.lom-print-dialog > .lom-print-chrome:first-child {
+  width: 100%;
+}
+.lom-print-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+}
+
+/* Small receipt printer the slip feeds out of */
+.lom-printer-body {
+  position: relative;
+  width: 344px;
+  max-width: 100%;
+  height: 56px;
+  background: linear-gradient(180deg, #3a3a37 0%, #161614 100%);
+  box-shadow: var(--shadow-card);
+  z-index: 2;
+}
+.lom-printer-led {
+  position: absolute;
+  top: 14px;
+  inset-inline-end: 18px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--status-success);
+  box-shadow: 0 0 8px var(--status-success);
+  animation: lom-led 900ms ease-in-out 2;
+}
+.lom-printer-slot {
+  position: absolute;
+  left: 20px;
+  right: 20px;
+  bottom: 10px;
+  height: 6px;
+  background: #0b0b0a;
+}
+@keyframes lom-led {
+  50% {
+    opacity: 0.25;
+  }
+}
+.lom-paper-feed {
+  margin-top: -16px;
+  overflow: hidden;
+  padding: 0 12px 16px;
+  z-index: 1;
+}
+
+/* 80 mm thermal slip (302px = 80mm at 96dpi) */
+.lom-receipt {
+  width: 302px;
+  padding: 24px 16px 28px;
+  background: #ffffff;
+  color: #161614;
+  font-size: 12px;
+  line-height: 1.5;
+  box-shadow: var(--shadow-card);
+  /* torn-paper zigzag along the bottom edge (screen only) */
+  -webkit-mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / 12px 100%;
+  mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / 12px 100%;
+}
+.lom-receipt-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  text-align: center;
+}
+.lom-receipt-logo {
+  height: 30px;
+  width: auto;
+  margin-bottom: 6px;
+}
+.lom-receipt-company {
+  font-weight: 700;
+  font-size: 13px;
+}
+.lom-receipt-muted {
+  color: #5c5b56;
+  font-size: 11px;
+}
+.lom-receipt-rule {
+  border-top: 1px dashed #6e6c66;
+  margin: 10px 0;
+}
+.lom-receipt-title {
+  text-align: center;
+  font-weight: 800;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  margin-bottom: 6px;
+}
+html[dir='rtl'] .lom-receipt-title {
+  letter-spacing: 0;
+}
+.lom-receipt-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+.lom-receipt-item + .lom-receipt-item {
+  margin-top: 6px;
+}
+.lom-receipt-item-label {
+  font-weight: 600;
+}
+.lom-receipt-total {
+  font-size: 16px;
+  font-weight: 800;
+}
+.lom-receipt-thanks {
+  text-align: center;
+  font-size: 11px;
+  margin-bottom: 8px;
+}
+.lom-doc-stamp {
+  display: inline-block;
+  padding: 4px 10px;
+  border: 2px solid #161614;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  transform: rotate(-4deg);
+}
+.lom-doc-stamp.is-cancelled {
+  border-style: dashed;
+}
+
+/* "Engineered by" in Orbitron + SOLVIQX wordmark, bottom-aligned lockup */
+.lom-doc-credit {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.lom-orbitron {
+  font-family: 'Orbitron', var(--font-body);
+  font-weight: 500;
+  font-size: 9px;
+  line-height: 9px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.lom-doc-credit {
+  color: #161614;
+}
+.lom-doc-credit img {
+  height: 9px;
+  width: auto;
+  display: block;
+}
+
+/* A4 portrait document (screen preview at ~96dpi) */
+.lom-a4 {
+  width: 100%;
+  max-width: 794px;
+  min-height: min(1123px, 140vw);
+  padding: 48px 52px;
+  background: #ffffff;
+  color: #161614;
+  font-size: 13px;
+  line-height: 1.5;
+  box-shadow: var(--shadow-card);
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius-8);
+}
+.lom-a4-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 24px;
+  padding-bottom: 20px;
+  border-bottom: 2px solid #161614;
+}
+.lom-a4-logo {
+  height: 40px;
+  width: auto;
+  margin-bottom: 10px;
+}
+.lom-a4-company {
+  font-weight: 700;
+  font-size: 15px;
+}
+.lom-a4-meta {
+  min-width: 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.lom-a4-title {
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 700;
+  text-align: end;
+  margin-bottom: 8px;
+}
+.lom-a4-party {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  padding: 16px 0;
+}
+.lom-a4-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.lom-a4-table th {
+  text-align: start;
+  font-size: 11px;
+  font-weight: 700;
+  color: #5c5b56;
+  padding: 8px 10px;
+  border-bottom: 1px solid #161614;
+  background: #f4f3ef;
+}
+.lom-a4-table td {
+  padding: 10px;
+  border-bottom: 1px solid #e2dfd7;
+  vertical-align: top;
+}
+.lom-a4-table .num {
+  text-align: end;
+}
+.lom-a4-total-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  margin-top: 20px;
+}
+.lom-a4-total {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  padding: 12px 16px;
+  border: 2px solid #161614;
+  border-radius: var(--radius-8);
+  font-size: 13px;
+}
+.lom-a4-total strong {
+  font-size: 22px;
+}
+.lom-a4-foot {
+  margin-top: auto;
+  padding-top: 24px;
+  border-top: 1px dashed #6e6c66;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+@media (max-width: 600px) {
+  .lom-a4 {
+    padding: 24px 20px;
+    font-size: 12px;
+  }
+  .lom-a4-head {
+    flex-direction: column;
+  }
+  .lom-a4-title {
+    text-align: start;
+  }
+}
+
+/* ===== Printing: only the open document, on one page, nothing behind it ===== */
+@media print {
+  body:has(> .lom-print-portal) > :not(.lom-print-portal) {
+    display: none !important;
+  }
+  .lom-print-portal {
+    position: static !important;
+    display: block !important;
+    padding: 0 !important;
+    background: none !important;
+    overflow: visible !important;
+    opacity: 1 !important;
+  }
+  .lom-print-dialog,
+  .lom-print-stage,
+  .lom-paper-feed {
+    display: block !important;
+    max-width: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    overflow: visible !important;
+    transform: none !important;
+    opacity: 1 !important;
+  }
+  .lom-paper-feed > div {
+    transform: none !important;
+  }
+  .lom-print-chrome {
+    display: none !important;
+  }
+  #lom-printable-sheet {
+    box-shadow: none !important;
+    -webkit-mask: none !important;
+    mask: none !important;
+    border-radius: 0 !important;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  .lom-receipt {
+    width: 80mm !important;
+    padding: 4mm 4mm 6mm !important;
+  }
+  .lom-a4 {
+    max-width: none !important;
+    /* A4 height minus the 14mm page margins, with 4mm slack so rounding never spills a blank 2nd page */
+    min-height: calc(297mm - 28mm - 4mm) !important;
+    padding: 0 !important;
+  }
+  .lom-a4-table tr,
+  .lom-receipt-item {
+    break-inside: avoid;
   }
 }
 

@@ -1,3 +1,6 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import type { PageId } from '../../config/navigation';
+
 function Bone({
   height,
   width = '100%',
@@ -75,25 +78,103 @@ export function DashboardSkeleton() {
   );
 }
 
-/**
- * Per-page skeleton for Production, Commercial, and Accounts pages (>= 600ms load transition).
- */
-export function PageSkeleton() {
+type SkeletonVariant = 'form' | 'board' | 'table' | 'tabs';
+
+const VARIANT_BY_PAGE: Partial<Record<PageId, SkeletonVariant>> = {
+  production_board: 'board',
+  stock: 'table',
+  costing: 'table',
+  reports: 'tabs',
+};
+
+function CardBone({ children }: { children: ReactNode }) {
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-      <div className="solid-card sq-24" style={{ padding: '20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+    <div className="solid-card sq-24" style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+      {children}
+    </div>
+  );
+}
+
+/**
+ * Per-page skeleton shaped like the page it stands in for (board columns, form + table,
+ * table-only, or report tabs). Used during the >= 600ms page switch and as the lazy-chunk fallback.
+ */
+export function PageSkeleton({ variant = 'form' }: { variant?: SkeletonVariant }) {
+  return (
+    <div className="lom-page" aria-busy="true">
+      <div className="solid-card sq-24" style={{ padding: '20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', width: '50%' }}>
           <Bone height={22} width="60%" radius={8} />
           <Bone height={14} width="90%" radius={8} />
         </div>
-        <Bone height={36} width={140} radius={12} />
+        <Bone height={36} width={120} radius={12} />
       </div>
-      <div className="solid-card sq-24" style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-        <Bone height={32} radius={8} />
-        <Bone height={40} radius={8} />
-        <Bone height={40} radius={8} />
-        <Bone height={40} radius={8} />
-      </div>
+
+      {variant === 'board' ? (
+        <div className="lom-board-grid">
+          {[0, 1, 2, 3].map((i) => (
+            <CardBone key={i}>
+              <Bone height={16} width="55%" radius={8} />
+              <Bone height={56} radius={12} />
+              <Bone height={56} radius={12} />
+            </CardBone>
+          ))}
+        </div>
+      ) : null}
+
+      {variant === 'tabs' ? (
+        <>
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            {[96, 112, 128, 112, 136, 120, 72].map((w, i) => (
+              <Bone key={i} height={32} width={w} radius={12} />
+            ))}
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px' }}>
+            {[0, 1, 2, 3].map((i) => (
+              <CardBone key={i}>
+                <Bone height={12} width="60%" radius={8} />
+                <Bone height={28} width="80%" radius={8} />
+              </CardBone>
+            ))}
+          </div>
+        </>
+      ) : null}
+
+      {variant === 'form' ? (
+        <div className="solid-card sq-24 lom-form-grid" style={{ padding: '16px' }}>
+          {[0, 1, 2, 3, 4].map((i) => (
+            <div key={i} style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <Bone height={12} width="50%" radius={4} />
+              <Bone height={40} radius={12} />
+            </div>
+          ))}
+          <Bone height={40} radius={12} />
+        </div>
+      ) : null}
+
+      {variant !== 'tabs' && variant !== 'board' ? (
+        <CardBone>
+          <Bone height={32} radius={8} />
+          <Bone height={40} radius={8} />
+          <Bone height={40} radius={8} />
+          <Bone height={40} radius={8} />
+        </CardBone>
+      ) : null}
     </div>
   );
+}
+
+/**
+ * Picks the dashboard or the matching per-page skeleton for a page id.
+ * With `delayMs`, nothing shows until the wait passes, so fast loads never flash a skeleton.
+ */
+export function PageSkeletonFor({ page, delayMs = 0 }: { page: PageId; delayMs?: number }) {
+  const [visible, setVisible] = useState(delayMs === 0);
+  useEffect(() => {
+    if (delayMs === 0) return;
+    const id = window.setTimeout(() => setVisible(true), delayMs);
+    return () => window.clearTimeout(id);
+  }, [delayMs]);
+  if (!visible) return null;
+  return page === 'dashboard' ? <DashboardSkeleton /> : <PageSkeleton variant={VARIANT_BY_PAGE[page] ?? 'form'} />;
 }

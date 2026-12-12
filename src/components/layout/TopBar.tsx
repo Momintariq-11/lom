@@ -1,7 +1,5 @@
-import { Bell, Globe, Menu, Plus, WifiOff } from 'lucide-react';
+import { ArrowLeftRight, Bell, Globe, Menu, Plus, ShieldCheck, WifiOff } from 'lucide-react';
 import { useI18n } from '../../i18n';
-import { GlassSurface } from '../ui/GlassSurface';
-import { SquircleButton } from '../ui/SquircleButton';
 
 interface TopBarProps {
   companyName: string;
@@ -31,195 +29,71 @@ export function TopBar({
   const { t, toggleLang } = useI18n();
 
   return (
-    <header
-      className="no-print"
-      style={{
-        position: 'sticky',
-        top: '12px',
-        zIndex: 25,
-        marginBottom: '16px',
-      }}
-    >
-      {/* Liquid Glass TopBar (radius 24px, inner padding 8px 12px -> concentric buttons radius 12px) */}
-      <GlassSurface
-        radius={24}
-        style={{
-          padding: '8px 12px',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: '12px',
-          flexWrap: 'wrap',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            onClick={onOpenMobileMenu}
-            aria-label={t('menuBtn')}
-            className="mobile-nav-shell sq-12"
-            style={{
-              padding: '6px 10px',
-              background: 'var(--bg-card)',
-              border: '1px solid var(--border-default)',
-              color: 'var(--text-strong)',
-              alignItems: 'center',
-              gap: '6px',
-              cursor: 'pointer',
-              fontWeight: 600,
-              fontSize: '12px',
-            }}
-          >
-            <Menu size={15} />
+    <header className="no-print lom-topbar">
+      {/* Floating Liquid Glass capsules (WhatsApp / iOS style); buttons inset 2px with concentric corners */}
+      <div className="lom-topbar-group">
+        <div className="lom-capsule sq-16">
+          <button type="button" onClick={onOpenMobileMenu} aria-label={t('menuBtn')} className="lom-capsule-btn mobile-nav-shell">
+            <Menu size={18} />
             <span>{t('menuBtn')}</span>
           </button>
-
-          <span
-            className="sq-12"
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '8px',
-              padding: '6px 12px',
-              background: 'var(--bg-card)',
-              border: '1px solid var(--border-default)',
-              fontSize: '12.5px',
-              fontWeight: 700,
-              color: 'var(--text-strong)',
-            }}
-          >
-            <span
-              className="sq-4"
-              style={{
-                width: '8px',
-                height: '8px',
-                background: 'var(--brand-green)',
-              }}
-            />
+          <span className="lom-capsule-btn topbar-hide-phone" style={{ cursor: 'default', color: 'var(--text-strong)', fontWeight: 700 }}>
+            <span className="sq-4" style={{ width: '8px', height: '8px', background: 'var(--brand-green)' }} />
             <span>{companyName}</span>
             <span style={{ color: 'var(--text-muted)', fontWeight: 500 }}>· {companyCity}</span>
           </span>
-
           <button
             type="button"
             onClick={onTogglePreviewRole}
             data-testid="topbar-role-toggle"
             title="Switch Admin / Staff preview"
-            className="sq-12"
+            className="lom-capsule-btn"
             style={{
-              padding: '5px 10px',
-              fontSize: '11.5px',
-              fontWeight: 700,
-              border: '1px solid var(--border-default)',
-              cursor: 'pointer',
               background: role === 'admin' ? 'var(--status-success-bg)' : 'var(--status-info-bg)',
               color: role === 'admin' ? 'var(--status-success)' : 'var(--status-info)',
+              fontWeight: 700,
             }}
           >
-            {roleLabel} ⇄
+            <ShieldCheck size={16} />
+            <span>{roleLabel}</span>
+            <ArrowLeftRight size={14} />
           </button>
         </div>
+      </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-          {isOffline ? (
-            <span
-              className="sq-12"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-                padding: '6px 12px',
-                background: 'var(--status-danger-bg)',
-                color: 'var(--status-danger)',
-                fontSize: '12px',
-                fontWeight: 700,
-              }}
-            >
-              <WifiOff size={13} />
+      <div className="lom-topbar-group">
+        {isOffline ? (
+          <span className="lom-capsule sq-16" style={{ background: 'var(--status-danger-bg)', color: 'var(--status-danger)' }}>
+            <span className="lom-capsule-btn" style={{ color: 'inherit', cursor: 'default' }}>
+              <WifiOff size={16} />
               <span>{t('offlineBanner')}</span>
             </span>
-          ) : (
-            <span
-              className="sq-12"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-                padding: '6px 10px',
-                background: 'var(--bg-card)',
-                border: '1px solid var(--border-default)',
-                fontSize: '11.5px',
-                fontWeight: 600,
-                color: 'var(--text-body)',
-              }}
-            >
-              <span className="sq-4" style={{ width: '6px', height: '6px', background: 'var(--status-success)' }} />
-              <span>{t('liveSyncReady')}</span>
-            </span>
-          )}
+          </span>
+        ) : null}
 
+        <div className="lom-capsule sq-16">
           {/* Mandatory English / اردو toggle on every screen */}
-          <SquircleButton
-            variant="glass"
-            radius={12}
-            size="sm"
-            onClick={toggleLang}
-            data-testid="topbar-lang-toggle"
-            style={{ minHeight: '32px' }}
-          >
-            <Globe size={14} />
+          <button type="button" onClick={toggleLang} data-testid="topbar-lang-toggle" className="lom-capsule-btn">
+            <Globe size={16} />
             <span>{t('langToggleLabel')}</span>
-          </SquircleButton>
-
-          <button
-            type="button"
-            onClick={onOpenAlerts}
-            aria-label={t('alertsTitle')}
-            className="sq-12"
-            style={{
-              position: 'relative',
-              height: '32px',
-              padding: '0 10px',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '6px',
-              background: 'var(--bg-card)',
-              border: '1px solid var(--border-default)',
-              color: 'var(--text-strong)',
-              cursor: 'pointer',
-              fontSize: '12px',
-              fontWeight: 600,
-            }}
-          >
-            <Bell size={14} />
+          </button>
+          <button type="button" onClick={onOpenAlerts} aria-label={t('alertsTitle')} className="lom-capsule-btn" style={{ padding: '0 12px' }}>
+            <Bell size={17} />
             {alertCount > 0 ? (
-              <span
-                className="sq-4 ltr-numerals"
-                style={{
-                  background: 'var(--accent-orange)',
-                  color: 'var(--text-on-dark)',
-                  fontSize: '10.5px',
-                  fontWeight: 700,
-                  padding: '1px 5px',
-                }}
-              >
+              <span className="sq-4 ltr-numerals" style={{ background: 'var(--accent-orange)', color: 'var(--text-on-dark)', fontSize: '10.5px', fontWeight: 700, padding: '1px 5px' }}>
                 {alertCount}
               </span>
             ) : null}
           </button>
-
-          <SquircleButton
-            variant="primary"
-            radius={12}
-            size="sm"
-            onClick={onNewSale}
-            style={{ minHeight: '32px' }}
-          >
-            <Plus size={14} />
-            <span>{t('openSaleAction')}</span>
-          </SquircleButton>
         </div>
-      </GlassSurface>
+
+        <div className="lom-capsule sq-16" style={{ background: 'var(--ink)', borderColor: 'transparent' }}>
+          <button type="button" onClick={onNewSale} className="lom-capsule-btn" style={{ color: 'var(--on-ink)' }}>
+            <Plus size={16} />
+            <span>{t('openSaleAction')}</span>
+          </button>
+        </div>
+      </div>
     </header>
   );
 }

@@ -44,8 +44,8 @@ export function SquircleButton({
               border: '1px solid transparent',
             }
           : {
-              background: 'var(--text-strong)',
-              color: 'var(--text-on-dark)',
+              background: 'var(--ink)',
+              color: 'var(--on-ink)',
               border: '1px solid transparent',
             };
 

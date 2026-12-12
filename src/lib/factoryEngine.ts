@@ -37,6 +37,9 @@ export interface Lot {
   supplierId: string;
   totalCostPaisa: number;
   status: 'active' | 'completed' | 'cancelled';
+  /** Display only (no costing effect): the lot's shade code, e.g. "EA-F639", and its swatch colour. */
+  colorCode?: string;
+  colorHex?: string;
 }
 
 export interface Roll {
@@ -177,6 +180,8 @@ export interface FactoryState {
   ledger: LedgerEntry[];
   closedDays: ClosedDayRecord[];
   auditLogs: EngineAuditEntry[];
+  /** Owner setting (display/pricing suggestion only): wholesale rate is this many basis points below shop rate. */
+  wholesaleDiscountBp?: number;
 }
 
 export function createEmptyFactoryState(): FactoryState {

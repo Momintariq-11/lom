@@ -1,128 +1,117 @@
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { AlertTriangle, ArrowRight, Check, Layers, Package, Printer, Scissors, Sparkles } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useState, type CSSProperties, type FormEvent } from 'react';
 import type { PreviewUser } from '../components/layout/Sidebar';
 import { PrintableDocumentModal, type PrintableDocumentData } from '../components/print/PrintableDocumentModal';
+import { Banner, Card, DataTable, Field, FormHint, Num, Page, PageHeader, Row, SaveBar, type BannerMsg } from '../components/ui/PageKit';
+import { LotColorFields, LotSwatch, useLotColor } from '../components/ui/LotColor';
 import { SquircleButton } from '../components/ui/SquircleButton';
+import { STAGES } from '../config/stages';
 import { useI18n } from '../i18n';
-import type { ProductionStage } from '../lib/factoryEngine';
+import { MATERIAL_LABEL, STAGE_LABEL } from '../i18n/labels';
 import { useFactoryStore } from '../lib/factoryStore';
 import { formatMeters, formatRs } from '../lib/format';
+import { SPRING_FAST } from '../lib/motion';
+import { lastClothPurchase, lastDyeingChallan, nextLotCode, suitsThatFit, toInt, useAutoField } from '../lib/smartDefaults';
 
-const STAGE_META: { id: ProductionStage; labelKey: 'stageGreyCloth' | 'stageKnitting' | 'stageDyeing' | 'stageReceivedDyeing' | 'stagePressing' | 'stageCutting' | 'stagePackaging' | 'stageReadySold'; color: string }[] = [
-  { id: 'grey_cloth', labelKey: 'stageGreyCloth', color: 'var(--stage-grey-cloth)' },
-  { id: 'knitting', labelKey: 'stageKnitting', color: 'var(--stage-knitting)' },
-  { id: 'dyeing', labelKey: 'stageDyeing', color: 'var(--stage-dyeing)' },
-  { id: 'received_dyeing', labelKey: 'stageReceivedDyeing', color: 'var(--stage-received-dyeing)' },
-  { id: 'pressing', labelKey: 'stagePressing', color: 'var(--stage-pressing)' },
-  { id: 'cutting', labelKey: 'stageCutting', color: 'var(--stage-cutting)' },
-  { id: 'packaging', labelKey: 'stagePackaging', color: 'var(--stage-packaging)' },
-  { id: 'ready_sold', labelKey: 'stageReadySold', color: 'var(--stage-ready)' },
-];
-
-function Banner({ msg }: { msg: { tone: 'ok' | 'err'; text: string } | null }) {
-  if (!msg) return null;
-  return (
-    <div
-      className="sq-12"
-      style={{
-        padding: '10px 14px',
-        background: msg.tone === 'ok' ? 'var(--status-success-bg)' : 'var(--status-danger-bg)',
-        color: msg.tone === 'ok' ? 'var(--status-success)' : 'var(--status-danger)',
-        fontSize: '13px',
-        fontWeight: 600,
-      }}
-    >
-      {msg.text}
-    </div>
-  );
-}
 
 export function ProductionBoardPage({ user }: { user: PreviewUser }) {
   const { t } = useI18n();
   const { state } = useFactoryStore();
+  const reduced = useReducedMotion();
   const canSeeCost = user.role === 'admin' || user.flags.can_see_cost_profit;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-      <div className="solid-card sq-24" style={{ padding: '18px 20px' }}>
-        <h1 className="font-display" style={{ margin: 0, fontSize: '20px' }}>{t('navProductionBoard')}</h1>
-        <p style={{ margin: '4px 0 0 0', fontSize: '13px', color: 'var(--text-muted)' }}>
-          {t('boardSnapshotSub')}
-        </p>
-      </div>
+    <Page>
+      <PageHeader title={t('navProductionBoard')} sub={t('boardSnapshotSub')} />
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px' }}>
-        {STAGE_META.map((st) => {
+      <div className="lom-board-grid">
+        {STAGES.map((st) => {
           const rolls = state.rolls.filter((r) => r.stage === st.id && (r.metersCm > 0 || r.suitsCount > 0 || r.yarnGrams > 0));
           return (
-            <div
-              key={st.id}
-              className="solid-card sq-24"
-              style={{ padding: '14px', borderTop: `4px solid ${st.color}`, display: 'flex', flexDirection: 'column', gap: '10px' }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <strong style={{ fontSize: '13.5px' }}>{t(st.labelKey)}</strong>
-                <span className="sq-8 ltr-numerals" style={{ padding: '2px 8px', background: 'var(--bg-subtle)', fontSize: '11px', fontWeight: 700 }}>
-                  {rolls.length}
+            // Stage colour shows as two cards stacked behind the white one (like the wallet stack), not a top border
+            <div key={st.id} className="lom-stacked-card" style={{ '--stack-color': st.color } as CSSProperties}>
+            <Card className="lom-stack" style={{ padding: '16px', height: '100%' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                <strong style={{ fontSize: '13.5px' }}>{t(STAGE_LABEL[st.id])}</strong>
+                <span className="sq-8 lom-badge" style={{ background: 'var(--bg-subtle)' }}>
+                  <Num>{rolls.length}</Num>
                 </span>
               </div>
 
-              {rolls.length === 0 ? (
-                <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>—</div>
-              ) : (
-                rolls.map((r) => {
+              {rolls.length === 0 ? <div className="lom-muted">—</div> : null}
+              {/* Roll cards glide between stage columns as they advance */}
+              <AnimatePresence initial={false} mode="popLayout">
+                {rolls.map((r) => {
                   const lot = state.lots.find((l) => l.id === r.lotId);
                   return (
-                    <div
+                    <motion.div
                       key={r.id}
+                      layout={!reduced}
+                      initial={reduced ? false : { opacity: 0, scale: 0.97 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      exit={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.97 }}
+                      transition={SPRING_FAST}
                       className="sq-12"
                       style={{
-                        padding: '10px',
+                        padding: '12px',
                         background: 'var(--bg-subtle)',
                         border: r.repeatFault ? '1.5px solid var(--accent-orange)' : '1px solid var(--border-default)',
                         fontSize: '12px',
                       }}
                     >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700 }}>
-                        <span dir="ltr">{lot?.lotCode} · {r.rollCode}</span>
-                        {r.repeatFault ? <AlertTriangle size={14} style={{ color: 'var(--accent-orange)' }} /> : null}
+                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', fontWeight: 700 }}>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                          <LotSwatch lot={lot} />
+                          <Num>{lot?.lotCode} · {r.rollCode}</Num>
+                        </span>
+                        {r.repeatFault ? (
+                          <AlertTriangle size={14} aria-label={t('repeatFaultTag')} style={{ color: 'var(--accent-orange)' }} />
+                        ) : null}
                       </div>
-                      <div style={{ color: 'var(--text-body)', marginTop: '3px' }}>
-                        {r.suitsCount > 0
-                          ? `${r.suitsCount} suits`
-                          : r.metersCm > 0
-                            ? formatMeters(r.metersCm)
-                            : `${(r.yarnGrams / 1000).toFixed(1)} kg yarn`}
-                        {r.isRemnant ? ' · Remnant' : ''}
+                      <div style={{ color: 'var(--text-body)', marginTop: '4px' }}>
+                        <Num>
+                          {r.suitsCount > 0
+                            ? t('unitSuits', { n: r.suitsCount })
+                            : r.metersCm > 0
+                              ? formatMeters(r.metersCm)
+                              : t('unitKgYarn', { n: (r.yarnGrams / 1000).toFixed(1) })}
+                        </Num>
+                        {r.isRemnant ? ` · ${t('remnantTag')}` : ''}
                       </div>
                       {canSeeCost ? (
-                        <div dir="ltr" style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>
-                          {formatRs(r.costPaisa)}
+                        <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '4px' }}>
+                          <Num>{formatRs(r.costPaisa)}</Num>
                         </div>
                       ) : null}
-                    </div>
+                    </motion.div>
                   );
-                })
-              )}
+                })}
+              </AnimatePresence>
+            </Card>
             </div>
           );
         })}
       </div>
-    </div>
+    </Page>
   );
 }
 
 export function KnittingPage({ user }: { user: PreviewUser }) {
   const { t } = useI18n();
   const { state, mutate, actions } = useFactoryStore();
-  const [supplierId, setSupplierId] = useState(state.parties.find((p) => p.partyType === 'supplier')?.id ?? '');
-  const [lotCode, setLotCode] = useState('LOT-042');
+  const suppliers = state.parties.filter((p) => p.partyType === 'supplier');
+  const supplier = useAutoField(lastClothPurchase(state)?.supplierId ?? suppliers[0]?.id ?? '', (v) => suppliers.some((p) => p.id === v));
+  const lot = useAutoField(nextLotCode(state));
+  const shade = useLotColor(state);
   const [fabricName, setFabricName] = useState('Combed Cotton Yarn');
   const [kg, setKg] = useState('250');
   const [rateRs, setRateRs] = useState('950');
-  const [msg, setMsg] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
+  const [msg, setMsg] = useState<BannerMsg>(null);
 
   const yarnRolls = state.rolls.filter((r) => r.stage === 'knitting' && r.yarnGrams > 0);
+  // Same integer formula as the engine: grams x paisa-per-kg / 1000
+  const yarnTotalPaisa = Math.round((toInt(kg, 1000) * toInt(rateRs, 100)) / 1000);
 
   const handleBuyYarn = (e: FormEvent) => {
     e.preventDefault();
@@ -133,74 +122,76 @@ export function KnittingPage({ user }: { user: PreviewUser }) {
         const res = actions.purchaseClothOrYarn(draft, {
           actorName: user.full_name,
           role: user.role,
-          lotCode: lotCode.trim(),
+          lotCode: lot.value.trim(),
           fabricName: fabricName.trim(),
-          supplierId,
+          supplierId: supplier.value,
           materialType: 'yarn',
           quantity: Math.round(Number(kg) * 1000),
           ratePerUnitPaisa: Math.round(Number(rateRs) * 100),
           date: new Date().toISOString().slice(0, 10),
         });
         serial = res.purSerial;
+        shade.applyTo(draft.lots.find((l) => l.id === res.lotId));
       });
-      setMsg({ tone: 'ok', text: `Yarn lot purchased (${serial}).` });
+      lot.reset();
+      shade.reset();
+      setMsg({ tone: 'ok', text: t('msgYarnPurchased', { serial }) });
     } catch (err) {
-      setMsg({ tone: 'err', text: err instanceof Error ? err.message : 'Failed' });
+      setMsg({ tone: 'err', text: err instanceof Error ? err.message : t('errGeneric') });
     }
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-      <div className="solid-card sq-24" style={{ padding: '18px 20px' }}>
-        <h1 className="font-display" style={{ margin: 0, fontSize: '20px' }}>{t('navKnitting')}</h1>
-        <p style={{ margin: '4px 0 0 0', fontSize: '13px', color: 'var(--text-muted)' }}>
-          Yarn (kg) in → Grey cloth rolls (m) out, in-house or outside knitter
-        </p>
-      </div>
+    <Page>
+      <PageHeader title={t('navKnitting')} sub={t('knittingSub')} />
       <Banner msg={msg} />
 
-      <form onSubmit={handleBuyYarn} className="solid-card sq-24" style={{ padding: '18px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '12px', alignItems: 'end' }}>
-        <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '12px', fontWeight: 600 }}>
-          <span>{t('fieldLot')}</span>
-          <input value={lotCode} onChange={(e) => setLotCode(e.target.value)} required className="sq-12" style={{ padding: '9px 10px', border: '1px solid var(--border-default)' }} />
-        </label>
-        <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '12px', fontWeight: 600 }}>
-          <span>Yarn description</span>
-          <input value={fabricName} onChange={(e) => setFabricName(e.target.value)} required className="sq-12" style={{ padding: '9px 10px', border: '1px solid var(--border-default)' }} />
-        </label>
-        <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '12px', fontWeight: 600 }}>
-          <span>{t('fieldParty')}</span>
-          <select value={supplierId} onChange={(e) => setSupplierId(e.target.value)} className="sq-12" style={{ padding: '9px 10px', border: '1px solid var(--border-default)' }}>
-            {state.parties.filter((p) => p.partyType === 'supplier').map((p) => (
+      <Card onSubmit={handleBuyYarn} className="lom-form-grid">
+        <FormHint />
+        <Field label={t('fieldLot')} auto={lot.isAuto}>
+          <input value={lot.value} onChange={(e) => lot.set(e.target.value)} required className="lom-input sq-12" />
+        </Field>
+        <LotColorFields lc={shade} state={state} />
+        <Field label={t('fieldYarnDesc')}>
+          <input value={fabricName} onChange={(e) => setFabricName(e.target.value)} required className="lom-input sq-12" />
+        </Field>
+        <Field label={t('fieldParty')} auto={supplier.isAuto}>
+          <select value={supplier.value} onChange={(e) => supplier.set(e.target.value)} className="lom-input sq-12">
+            {suppliers.map((p) => (
               <option key={p.id} value={p.id}>{p.name}</option>
             ))}
           </select>
-        </label>
-        <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '12px', fontWeight: 600 }}>
-          <span>Yarn (kg)</span>
-          <input type="number" min="1" step="0.5" value={kg} onChange={(e) => setKg(e.target.value)} required className="sq-12" style={{ padding: '9px 10px', border: '1px solid var(--border-default)' }} />
-        </label>
-        <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '12px', fontWeight: 600 }}>
-          <span>Rate (Rs/kg)</span>
-          <input type="number" min="1" value={rateRs} onChange={(e) => setRateRs(e.target.value)} required className="sq-12" style={{ padding: '9px 10px', border: '1px solid var(--border-default)' }} />
-        </label>
-        <SquircleButton type="submit" variant="primary" radius={12}>{t('saveBtn')}</SquircleButton>
-      </form>
+        </Field>
+        <Field label={t('fieldYarnKg')}>
+          <input type="number" min="1" step="0.5" value={kg} onChange={(e) => setKg(e.target.value)} required className="lom-input sq-12" />
+        </Field>
+        <Field label={t('fieldRatePerKg')}>
+          <input type="number" step="0.01" min="0.01" value={rateRs} onChange={(e) => setRateRs(e.target.value)} required className="lom-input sq-12" />
+        </Field>
+        <SaveBar label={t('colTotal')} value={formatRs(yarnTotalPaisa)}>
+          <SquircleButton type="submit" variant="primary" radius={12} size="lg">
+            <Check size={16} />
+            <span>{t('saveBtn')}</span>
+          </SquircleButton>
+        </SaveBar>
+      </Card>
 
-      <div className="solid-card sq-24" style={{ padding: '18px' }}>
-        <h2 className="font-display" style={{ margin: '0 0 10px 0', fontSize: '15px' }}>Yarn Inventory at Knitting</h2>
+      <Card>
+        <h2 className="font-display lom-h2">{t('yarnInventoryTitle')}</h2>
         {yarnRolls.length === 0 ? (
-          <div style={{ fontSize: '13px', color: 'var(--text-muted)' }}>No pending yarn in knitting. Buy yarn above or skip straight to Dyeing/Pressing for ready grey cloth.</div>
+          <div className="lom-muted">{t('yarnInventoryEmpty')}</div>
         ) : (
-          yarnRolls.map((r) => (
-            <div key={r.id} className="sq-12" style={{ padding: '10px 12px', background: 'var(--bg-subtle)', marginBottom: '8px', display: 'flex', justifyContent: 'space-between' }}>
-              <strong>{r.rollCode}</strong>
-              <span>{(r.yarnGrams / 1000).toFixed(2)} kg</span>
-            </div>
-          ))
+          <div className="lom-stack" style={{ gap: '8px' }}>
+            {yarnRolls.map((r) => (
+              <div key={r.id} className="sq-12" style={{ padding: '12px', background: 'var(--bg-subtle)', display: 'flex', justifyContent: 'space-between', gap: '12px' }}>
+                <Num strong>{r.rollCode}</Num>
+                <Num>{t('unitKg', { n: (r.yarnGrams / 1000).toFixed(2) })}</Num>
+              </div>
+            ))}
+          </div>
         )}
-      </div>
-    </div>
+      </Card>
+    </Page>
   );
 }
 
@@ -212,17 +203,21 @@ export function DyeingPage({ user }: { user: PreviewUser }) {
   const openChallans = state.challans.filter((c) => c.stage === 'dyeing' && (c.status === 'open' || c.status === 'partial'));
   const dyers = state.parties.filter((p) => p.partyType === 'dyer');
 
-  const [rollId, setRollId] = useState(availableRolls[0]?.id ?? '');
-  const [dyerId, setDyerId] = useState(dyers[0]?.id ?? '');
-  const [sendMeters, setSendMeters] = useState('500');
-  const [rateRs, setRateRs] = useState('50');
-  const [basis, setBasis] = useState<'sent' | 'received'>('sent');
+  const lastChallan = lastDyeingChallan(state);
+  const roll = useAutoField(availableRolls[0]?.id ?? '', (v) => availableRolls.some((r) => r.id === v));
+  const selectedRoll = availableRolls.find((r) => r.id === roll.value);
+  const sendMeters = useAutoField(selectedRoll ? String(selectedRoll.metersCm / 100) : '');
+  const dyer = useAutoField(lastChallan?.dyerId ?? dyers[0]?.id ?? '', (v) => dyers.some((d) => d.id === v));
+  const rate = useAutoField(lastChallan?.rateRs ?? '');
+  const basis = useAutoField(lastChallan?.basis ?? 'sent');
 
-  const [challanId, setChallanId] = useState(openChallans[0]?.id ?? '');
-  const [rcvMeters, setRcvMeters] = useState('350');
+  const challan = useAutoField(openChallans[0]?.id ?? '', (v) => openChallans.some((c) => c.id === v));
+  const selectedChallan = openChallans.find((c) => c.id === challan.value);
+  const rcvMeters = useAutoField(selectedChallan ? String((selectedChallan.sentQty - selectedChallan.receivedQty) / 100) : '');
   const [repeatFault, setRepeatFault] = useState(false);
+  const chargeEstPaisa = Math.round((toInt(sendMeters.value, 100) * toInt(rate.value, 100)) / 100);
 
-  const [msg, setMsg] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
+  const [msg, setMsg] = useState<BannerMsg>(null);
   const [printDoc, setPrintDoc] = useState<PrintableDocumentData | null>(null);
 
   const handleIssue = (e: FormEvent) => {
@@ -234,18 +229,20 @@ export function DyeingPage({ user }: { user: PreviewUser }) {
         const res = actions.issueToDyeing(draft, {
           actorName: user.full_name,
           role: user.role,
-          rollId: rollId || availableRolls[0]?.id,
-          dyerId: dyerId || dyers[0]?.id,
-          metersCm: Math.round(Number(sendMeters) * 100),
-          ratePerMeterPaisa: Math.round(Number(rateRs) * 100),
-          chargeBasis: basis,
+          rollId: roll.value || availableRolls[0]?.id,
+          dyerId: dyer.value || dyers[0]?.id,
+          metersCm: Math.round(Number(sendMeters.value) * 100),
+          ratePerMeterPaisa: Math.round(Number(rate.value) * 100),
+          chargeBasis: basis.value === 'received' ? 'received' : 'sent',
           date: new Date().toISOString().slice(0, 10),
         });
         serial = res.issSerial;
       });
-      setMsg({ tone: 'ok', text: `Issue Challan ${serial} created.` });
+      roll.reset();
+      sendMeters.reset();
+      setMsg({ tone: 'ok', text: t('msgIssueCreated', { serial }) });
     } catch (err) {
-      setMsg({ tone: 'err', text: err instanceof Error ? err.message : 'Failed' });
+      setMsg({ tone: 'err', text: err instanceof Error ? err.message : t('errGeneric') });
     }
   };
 
@@ -258,136 +255,158 @@ export function DyeingPage({ user }: { user: PreviewUser }) {
         const res = actions.receiveFromDyeing(draft, {
           actorName: user.full_name,
           role: user.role,
-          challanId: challanId || openChallans[0]?.id,
-          receivedCm: Math.round(Number(rcvMeters) * 100),
+          challanId: challan.value || openChallans[0]?.id,
+          receivedCm: Math.round(Number(rcvMeters.value) * 100),
           repeatFault,
           date: new Date().toISOString().slice(0, 10),
         });
         serial = res.rcvSerial;
       });
-      setMsg({ tone: 'ok', text: `Receiving Slip ${serial} recorded.` });
+      challan.reset();
+      rcvMeters.reset();
+      setRepeatFault(false);
+      setMsg({ tone: 'ok', text: t('msgReceiveRecorded', { serial }) });
     } catch (err) {
-      setMsg({ tone: 'err', text: err instanceof Error ? err.message : 'Failed' });
+      setMsg({ tone: 'err', text: err instanceof Error ? err.message : t('errGeneric') });
     }
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-      <div className="solid-card sq-24" style={{ padding: '18px 20px' }}>
-        <h1 className="font-display" style={{ margin: 0, fontSize: '20px' }}>{t('navDyeing')}</h1>
-        <p style={{ margin: '4px 0 0 0', fontSize: '13px', color: 'var(--text-muted)' }}>
-          Issue challans (ISS), receive partial/full returns (RCV), track pending meters & repeat faults
-        </p>
-      </div>
+    <Page>
+      <PageHeader title={t('navDyeing')} sub={t('dyeingSub')} />
       <Banner msg={msg} />
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '16px' }}>
+      <div className="lom-split">
         {/* Issue to Dyeing */}
-        <form onSubmit={handleIssue} className="solid-card sq-24" style={{ padding: '18px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-          <h2 className="font-display" style={{ margin: 0, fontSize: '15px' }}>Send to Dyeing (ISS)</h2>
-          <select value={rollId} onChange={(e) => setRollId(e.target.value)} className="sq-12" style={{ padding: '9px 10px', border: '1px solid var(--border-default)' }}>
-            {availableRolls.map((r) => (
-              <option key={r.id} value={r.id}>{r.rollCode} ({formatMeters(r.metersCm)})</option>
-            ))}
-          </select>
-          <select value={dyerId} onChange={(e) => setDyerId(e.target.value)} className="sq-12" style={{ padding: '9px 10px', border: '1px solid var(--border-default)' }}>
-            {dyers.map((d) => (
-              <option key={d.id} value={d.id}>{d.name}</option>
-            ))}
-          </select>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-            <input type="number" min="1" value={sendMeters} onChange={(e) => setSendMeters(e.target.value)} placeholder="Meters" className="sq-12" style={{ padding: '9px 10px', border: '1px solid var(--border-default)' }} />
-            <input type="number" min="1" value={rateRs} onChange={(e) => setRateRs(e.target.value)} placeholder="Rs / m" className="sq-12" style={{ padding: '9px 10px', border: '1px solid var(--border-default)' }} />
+        <Card onSubmit={handleIssue} className="lom-stack">
+          <h2 className="font-display lom-h2" style={{ margin: 0 }}>{t('dyeingSendTitle')}</h2>
+          <FormHint />
+          <Field label={t('fieldRoll')} auto={roll.isAuto}>
+            <select value={roll.value} onChange={(e) => { roll.set(e.target.value); sendMeters.reset(); }} className="lom-input sq-12">
+              {availableRolls.map((r) => (
+                <option key={r.id} value={r.id}>{r.rollCode} ({formatMeters(r.metersCm)})</option>
+              ))}
+            </select>
+          </Field>
+          <Field label={t('fieldDyer')} auto={dyer.isAuto}>
+            <select value={dyer.value} onChange={(e) => dyer.set(e.target.value)} className="lom-input sq-12">
+              {dyers.map((d) => (
+                <option key={d.id} value={d.id}>{d.name}</option>
+              ))}
+            </select>
+          </Field>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '8px' }}>
+            <Field label={t('fieldMeters')} auto={sendMeters.isAuto}>
+              <input type="number" min="1" step="0.01" required value={sendMeters.value} onChange={(e) => sendMeters.set(e.target.value)} className="lom-input sq-12" />
+            </Field>
+            <Field label={t('fieldRatePerMeter')} auto={rate.isAuto && rate.value !== ''}>
+              <input type="number" min="1" step="0.01" required value={rate.value} onChange={(e) => rate.set(e.target.value)} className="lom-input sq-12" />
+            </Field>
           </div>
-          <select value={basis} onChange={(e) => setBasis(e.target.value as 'sent' | 'received')} className="sq-12" style={{ padding: '9px 10px', border: '1px solid var(--border-default)' }}>
-            <option value="sent">{t('basisSentQty')}</option>
-            <option value="received">{t('basisReceivedQty')}</option>
-          </select>
-          <SquircleButton type="submit" variant="primary" radius={12} disabled={availableRolls.length === 0}>
-            <ArrowRight size={14} />
-            <span>Issue Challan (ISS)</span>
-          </SquircleButton>
-        </form>
+          <Field label={t('fieldChargeBasis')} auto={basis.isAuto}>
+            <select value={basis.value} onChange={(e) => basis.set(e.target.value)} className="lom-input sq-12">
+              <option value="sent">{t('basisSentQty')}</option>
+              <option value="received">{t('basisReceivedQty')}</option>
+            </select>
+          </Field>
+          <SaveBar label={t('dyeingChargeEst')} value={formatRs(chargeEstPaisa)}>
+            <SquircleButton type="submit" variant="primary" radius={12} size="lg" disabled={availableRolls.length === 0}>
+              <ArrowRight size={16} className="flip-rtl" />
+              <span>{t('dyeingIssueBtn')}</span>
+            </SquircleButton>
+          </SaveBar>
+        </Card>
 
         {/* Receive from Dyeing */}
-        <form onSubmit={handleReceive} className="solid-card sq-24" style={{ padding: '18px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-          <h2 className="font-display" style={{ margin: 0, fontSize: '15px' }}>Receive from Dyeing (RCV)</h2>
-          <select value={challanId} onChange={(e) => setChallanId(e.target.value)} className="sq-12" style={{ padding: '9px 10px', border: '1px solid var(--border-default)' }}>
-            {openChallans.map((c) => {
-              const pending = c.sentQty - c.receivedQty;
-              return <option key={c.id} value={c.id}>{c.issSerial} · Pending {formatMeters(pending)}</option>;
-            })}
-          </select>
-          <input type="number" min="1" value={rcvMeters} onChange={(e) => setRcvMeters(e.target.value)} placeholder="Received meters" className="sq-12" style={{ padding: '9px 10px', border: '1px solid var(--border-default)' }} />
-          <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12.5px', fontWeight: 600 }}>
+        <Card onSubmit={handleReceive} className="lom-stack">
+          <h2 className="font-display lom-h2" style={{ margin: 0 }}>{t('dyeingReceiveTitle')}</h2>
+          <Field label={t('fieldChallan')} auto={challan.isAuto}>
+            <select value={challan.value} onChange={(e) => { challan.set(e.target.value); rcvMeters.reset(); }} className="lom-input sq-12">
+              {openChallans.map((c) => {
+                const pending = c.sentQty - c.receivedQty;
+                return <option key={c.id} value={c.id}>{c.issSerial} · {t('pendingQty', { qty: formatMeters(pending) })}</option>;
+              })}
+            </select>
+          </Field>
+          <Field label={t('fieldReceivedMeters')} auto={rcvMeters.isAuto}>
+            <input type="number" min="1" step="0.01" required value={rcvMeters.value} onChange={(e) => rcvMeters.set(e.target.value)} className="lom-input sq-12" />
+          </Field>
+          <label className="lom-chip sq-12">
             <input type="checkbox" checked={repeatFault} onChange={(e) => setRepeatFault(e.target.checked)} />
-            <span>Flag repeat fault on this return</span>
+            <span>{t('flagRepeatFault')}</span>
           </label>
-          <SquircleButton type="submit" variant="green" radius={12} disabled={openChallans.length === 0}>
-            <Check size={14} />
-            <span>Record Return (RCV)</span>
-          </SquircleButton>
-        </form>
+          <SaveBar>
+            <SquircleButton type="submit" variant="green" radius={12} size="lg" disabled={openChallans.length === 0}>
+              <Check size={16} />
+              <span>{t('dyeingRecordBtn')}</span>
+            </SquircleButton>
+          </SaveBar>
+        </Card>
       </div>
 
       {/* Pending Challans Table */}
-      <div className="solid-card sq-24" style={{ padding: '18px' }}>
-        <h2 className="font-display" style={{ margin: '0 0 12px 0', fontSize: '15.5px' }}>Pending at Outside Dyers</h2>
-        <div style={{ overflowX: 'auto' }}>
-          <table className="ltr-numerals" style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
-            <thead>
-              <tr style={{ borderBottom: '1px solid var(--border-default)', color: 'var(--text-muted)' }}>
-                <th style={{ padding: '8px', textAlign: 'start' }}>Challan</th>
-                <th style={{ padding: '8px', textAlign: 'start' }}>Dyer</th>
-                <th style={{ padding: '8px', textAlign: 'end' }}>Sent</th>
-                <th style={{ padding: '8px', textAlign: 'end' }}>Received</th>
-                <th style={{ padding: '8px', textAlign: 'end' }}>Pending</th>
-                <th style={{ padding: '8px', textAlign: 'end' }}>Print</th>
-              </tr>
-            </thead>
-            <tbody>
-              {state.challans.map((c) => {
-                const dyer = state.parties.find((p) => p.id === c.partyId)?.name ?? 'Dyer';
-                const pending = c.sentQty - c.receivedQty;
-                return (
-                  <tr key={c.id} style={{ borderBottom: '1px solid var(--border-default)' }}>
-                    <td dir="ltr" style={{ padding: '8px', fontWeight: 700 }}>{c.issSerial}</td>
-                    <td style={{ padding: '8px' }}>{dyer}</td>
-                    <td dir="ltr" style={{ padding: '8px', textAlign: 'end' }}>{formatMeters(c.sentQty)}</td>
-                    <td dir="ltr" style={{ padding: '8px', textAlign: 'end' }}>{formatMeters(c.receivedQty)}</td>
-                    <td dir="ltr" style={{ padding: '8px', textAlign: 'end', fontWeight: 700, color: pending > 0 ? 'var(--accent-rust)' : 'var(--status-success)' }}>
-                      {formatMeters(pending)}
-                    </td>
-                    <td style={{ padding: '8px', textAlign: 'end' }}>
-                      <SquircleButton
-                        variant="glass"
-                        size="sm"
-                        radius={8}
-                        onClick={() =>
-                          setPrintDoc({
-                            title: 'Dyeing Issue Challan',
-                            serialNo: c.issSerial,
-                            date: c.issueDate,
-                            partyName: dyer,
-                            items: [{ label: 'Grey cloth sent for dyeing', qty: formatMeters(c.sentQty), rate: formatRs(c.ratePaisa), amount: `${c.chargeBasis} basis` }],
-                            totalLabel: 'Pending meters',
-                            totalValue: formatMeters(pending),
-                          })
-                        }
-                      >
-                        <Printer size={12} />
-                      </SquircleButton>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <Card>
+        <h2 className="font-display lom-h2">{t('pendingDyersTitle')}</h2>
+        <DataTable
+          head={
+            <>
+              <th>{t('fieldChallan')}</th>
+              <th>{t('fieldDyer')}</th>
+              <th className="num">{t('colSent')}</th>
+              <th className="num">{t('colReceived')}</th>
+              <th className="num">{t('colPending')}</th>
+              <th className="num">{t('printBtn')}</th>
+            </>
+          }
+        >
+          {state.challans.map((c) => {
+            const dyer = state.parties.find((p) => p.id === c.partyId)?.name ?? t('fieldDyer');
+            const pending = c.sentQty - c.receivedQty;
+            return (
+              <Row key={c.id}>
+                <td><Num strong>{c.issSerial}</Num></td>
+                <td>{dyer}</td>
+                <td className="num"><Num>{formatMeters(c.sentQty)}</Num></td>
+                <td className="num"><Num>{formatMeters(c.receivedQty)}</Num></td>
+                <td className="num" style={{ fontWeight: 700, color: pending > 0 ? 'var(--accent-rust)' : 'var(--status-success)' }}>
+                  <Num>{formatMeters(pending)}</Num>
+                </td>
+                <td className="num">
+                  <SquircleButton
+                    variant="glass"
+                    size="sm"
+                    radius={8}
+                    aria-label={`${t('printBtn')} ${c.issSerial}`}
+                    onClick={() =>
+                      setPrintDoc({
+                        title: t('printDyeingChallan'),
+                        serialNo: c.issSerial,
+                        date: c.issueDate,
+                        partyName: dyer,
+                        items: [
+                          {
+                            label: t('printGreySentLine'),
+                            qty: formatMeters(c.sentQty),
+                            rate: formatRs(c.ratePaisa),
+                            amount: t(c.chargeBasis === 'received' ? 'basisReceivedQty' : 'basisSentQty'),
+                          },
+                        ],
+                        totalLabel: t('printPendingMeters'),
+                        totalValue: formatMeters(pending),
+                      })
+                    }
+                  >
+                    <Printer size={12} />
+                  </SquircleButton>
+                </td>
+              </Row>
+            );
+          })}
+        </DataTable>
+      </Card>
 
       <PrintableDocumentModal doc={printDoc} onClose={() => setPrintDoc(null)} />
-    </div>
+    </Page>
   );
 }
 
@@ -395,14 +414,16 @@ export function PressingPage({ user }: { user: PreviewUser }) {
   const { t } = useI18n();
   const { state, mutate, actions } = useFactoryStore();
   const candidates = state.rolls.filter((r) => (r.stage === 'received_dyeing' || r.stage === 'grey_cloth') && r.metersCm > 0);
-  const [rollId, setRollId] = useState(candidates[0]?.id ?? '');
-  const [inputM, setInputM] = useState('900');
-  const [outputM, setOutputM] = useState('1000');
+  const roll = useAutoField(candidates[0]?.id ?? '', (v) => candidates.some((r) => r.id === v));
+  const selectedRoll = candidates.find((r) => r.id === roll.value);
+  const inputM = useAutoField(selectedRoll ? String(selectedRoll.metersCm / 100) : '');
+  // Output is never pre-filled: it must be measured on the floor
+  const [outputM, setOutputM] = useState('');
   const [costRs, setCostRs] = useState('5000');
-  const [msg, setMsg] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
+  const [msg, setMsg] = useState<BannerMsg>(null);
 
-  const barhotiPreview = Number(outputM || 0) - Number(inputM || 0);
-  const barhotiPct = Number(inputM) > 0 ? ((barhotiPreview / Number(inputM)) * 100).toFixed(2) : '0.00';
+  const barhotiPreview = Number(outputM || 0) - Number(inputM.value || 0);
+  const barhotiPct = Number(inputM.value) > 0 ? ((barhotiPreview / Number(inputM.value)) * 100).toFixed(2) : '0.00';
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -413,60 +434,68 @@ export function PressingPage({ user }: { user: PreviewUser }) {
         const res = actions.recordPressing(draft, {
           actorName: user.full_name,
           role: user.role,
-          rollId: rollId || candidates[0]?.id,
-          inputCm: Math.round(Number(inputM) * 100),
+          rollId: roll.value || candidates[0]?.id,
+          inputCm: Math.round(Number(inputM.value) * 100),
           outputCm: Math.round(Number(outputM) * 100),
           pressingCostPaisa: Math.round(Number(costRs) * 100),
           date: new Date().toISOString().slice(0, 10),
         });
-        info = `${res.jobSerial}: Barhoti ${res.barhotiCm >= 0 ? '+' : ''}${res.barhotiCm / 100}m (${res.barhotiPct}%) · Cost/m ${formatRs(res.costPerMeterPaisa)}`;
+        info = t('msgPressingSaved', {
+          serial: res.jobSerial,
+          m: `${res.barhotiCm >= 0 ? '+' : ''}${res.barhotiCm / 100}`,
+          pct: res.barhotiPct,
+          cost: formatRs(res.costPerMeterPaisa),
+        });
       });
+      roll.reset();
+      inputM.reset();
+      setOutputM('');
       setMsg({ tone: 'ok', text: info });
     } catch (err) {
-      setMsg({ tone: 'err', text: err instanceof Error ? err.message : 'Failed' });
+      setMsg({ tone: 'err', text: err instanceof Error ? err.message : t('errGeneric') });
     }
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-      <div className="solid-card sq-24" style={{ padding: '18px 20px' }}>
-        <h1 className="font-display" style={{ margin: 0, fontSize: '20px' }}>{t('navPressing')}</h1>
-        <p style={{ margin: '4px 0 0 0', fontSize: '13px', color: 'var(--text-muted)' }}>
-          Enter measured input & output meters (never estimated). Barhoti lowers cost per meter; shrinkage is flagged as waste.
-        </p>
-      </div>
+    <Page>
+      <PageHeader title={t('navPressing')} sub={t('pressingSub')} />
       <Banner msg={msg} />
 
-      <form onSubmit={handleSubmit} className="solid-card sq-24" style={{ padding: '18px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '12px', alignItems: 'end' }}>
-        <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '12px', fontWeight: 600 }}>
-          <span>Roll</span>
-          <select value={rollId} onChange={(e) => setRollId(e.target.value)} className="sq-12" style={{ padding: '9px 10px', border: '1px solid var(--border-default)' }}>
+      <Card onSubmit={handleSubmit} className="lom-form-grid">
+        <FormHint />
+        <Field label={t('fieldRoll')} auto={roll.isAuto}>
+          <select value={roll.value} onChange={(e) => { roll.set(e.target.value); inputM.reset(); }} className="lom-input sq-12">
             {candidates.map((r) => (
               <option key={r.id} value={r.id}>{r.rollCode} ({formatMeters(r.metersCm)})</option>
             ))}
           </select>
-        </label>
-        <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '12px', fontWeight: 600 }}>
-          <span>{t('fieldInputQty')} (m)</span>
-          <input type="number" min="1" value={inputM} onChange={(e) => setInputM(e.target.value)} className="sq-12" style={{ padding: '9px 10px', border: '1px solid var(--border-default)' }} />
-        </label>
-        <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '12px', fontWeight: 600 }}>
-          <span>{t('fieldOutputQty')} (m)</span>
-          <input type="number" min="1" value={outputM} onChange={(e) => setOutputM(e.target.value)} className="sq-12" style={{ padding: '9px 10px', border: '1px solid var(--border-default)' }} />
-        </label>
-        <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '12px', fontWeight: 600 }}>
-          <span>Pressing + finishing (Rs)</span>
-          <input type="number" min="0" value={costRs} onChange={(e) => setCostRs(e.target.value)} className="sq-12" style={{ padding: '9px 10px', border: '1px solid var(--border-default)' }} />
-        </label>
-        <div className="sq-12" style={{ padding: '9px 12px', background: barhotiPreview >= 0 ? 'var(--status-success-bg)' : 'var(--status-danger-bg)', color: barhotiPreview >= 0 ? 'var(--status-success)' : 'var(--status-danger)', fontSize: '12.5px', fontWeight: 700 }}>
-          {barhotiPreview >= 0 ? `Barhoti +${barhotiPreview}m (${barhotiPct}%)` : `Shrinkage ${barhotiPreview}m (${barhotiPct}%)`}
-        </div>
-        <SquircleButton type="submit" variant="primary" radius={12} disabled={candidates.length === 0}>
-          <Sparkles size={14} />
-          <span>Save Pressing (JOB)</span>
-        </SquircleButton>
-      </form>
-    </div>
+        </Field>
+        <Field label={t('fieldInputMeters')} auto={inputM.isAuto}>
+          <input type="number" min="1" step="0.01" required value={inputM.value} onChange={(e) => inputM.set(e.target.value)} className="lom-input sq-12" />
+        </Field>
+        <Field label={t('fieldOutputMeters')}>
+          <input type="number" min="1" step="0.01" required autoFocus value={outputM} onChange={(e) => setOutputM(e.target.value)} className="lom-input sq-12" />
+        </Field>
+        <Field label={t('fieldPressingCost')}>
+          <input type="number" step="0.01" min="0" value={costRs} onChange={(e) => setCostRs(e.target.value)} className="lom-input sq-12" />
+        </Field>
+        <SaveBar
+          label={outputM ? t('barhotiGainLabel') : undefined}
+          value={
+            <span style={{ color: barhotiPreview >= 0 ? 'var(--status-success)' : 'var(--status-danger)', fontSize: '18px' }}>
+              {barhotiPreview >= 0
+                ? t('barhotiPreviewGain', { m: barhotiPreview, pct: barhotiPct })
+                : t('barhotiPreviewLoss', { m: barhotiPreview, pct: barhotiPct })}
+            </span>
+          }
+        >
+          <SquircleButton type="submit" variant="primary" radius={12} size="lg" disabled={candidates.length === 0}>
+            <Sparkles size={16} />
+            <span>{t('pressingSaveBtn')}</span>
+          </SquircleButton>
+        </SaveBar>
+      </Card>
+    </Page>
   );
 }
 
@@ -475,13 +504,16 @@ export function CuttingStitchingPage({ user }: { user: PreviewUser }) {
   const { state, mutate, actions } = useFactoryStore();
   const pressedRolls = state.rolls.filter((r) => (r.stage === 'pressing' || r.stage === 'received_dyeing' || r.stage === 'grey_cloth') && r.metersCm > 0);
 
-  const [rollId, setRollId] = useState(pressedRolls[0]?.id ?? '');
-  const [cutMeters, setCutMeters] = useState('200');
+  const roll = useAutoField(pressedRolls[0]?.id ?? '', (v) => pressedRolls.some((r) => r.id === v));
+  const selectedRoll = pressedRolls.find((r) => r.id === roll.value);
+  const cutMetersField = useAutoField(selectedRoll ? String(selectedRoll.metersCm / 100) : '');
+  const cutMeters = cutMetersField.value;
   const [metersPerSuit, setMetersPerSuit] = useState('4');
-  const [suitsCount, setSuitsCount] = useState('49');
+  const suitsField = useAutoField(String(suitsThatFit(cutMeters, metersPerSuit)));
+  const suitsCount = suitsField.value;
   const [disposition, setDisposition] = useState<'remnant' | 'waste'>('remnant');
   const [stitchCostRs, setStitchCostRs] = useState('300');
-  const [msg, setMsg] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
+  const [msg, setMsg] = useState<BannerMsg>(null);
 
   const leftoverM = Math.max(0, Number(cutMeters || 0) - Number(suitsCount || 0) * Number(metersPerSuit || 0));
 
@@ -494,7 +526,7 @@ export function CuttingStitchingPage({ user }: { user: PreviewUser }) {
         const res = actions.recordCuttingAndStitching(draft, {
           actorName: user.full_name,
           role: user.role,
-          rollId: rollId || pressedRolls[0]?.id,
+          rollId: roll.value || pressedRolls[0]?.id,
           cutCm: Math.round(Number(cutMeters) * 100),
           cmPerSuit: Math.round(Number(metersPerSuit) * 100),
           suitsCount: Number(suitsCount),
@@ -502,62 +534,57 @@ export function CuttingStitchingPage({ user }: { user: PreviewUser }) {
           stitchingCostPerSuitPaisa: Math.round(Number(stitchCostRs) * 100),
           date: new Date().toISOString().slice(0, 10),
         });
-        info = `${res.jobSerial}: Produced ${suitsCount} suits (${formatRs(res.unitSuitCostPaisa)}/suit). Uncut cloth stays Open Cloth.`;
+        info = t('msgCuttingSaved', { serial: res.jobSerial, n: suitsCount, cost: formatRs(res.unitSuitCostPaisa) });
       });
+      roll.reset();
+      cutMetersField.reset();
+      suitsField.reset();
       setMsg({ tone: 'ok', text: info });
     } catch (err) {
-      setMsg({ tone: 'err', text: err instanceof Error ? err.message : 'Failed' });
+      setMsg({ tone: 'err', text: err instanceof Error ? err.message : t('errGeneric') });
     }
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-      <div className="solid-card sq-24" style={{ padding: '18px 20px' }}>
-        <h1 className="font-display" style={{ margin: 0, fontSize: '20px' }}>{t('navCutting')}</h1>
-        <p style={{ margin: '4px 0 0 0', fontSize: '13px', color: 'var(--text-muted)' }}>
-          Split a pressed lot between Open Cloth and CP Suits. Leftover meters go to Remnants or Waste. Suits become sellable immediately.
-        </p>
-      </div>
+    <Page>
+      <PageHeader title={t('navCutting')} sub={t('cuttingSub')} />
       <Banner msg={msg} />
 
-      <form onSubmit={handleSubmit} className="solid-card sq-24" style={{ padding: '18px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '12px', alignItems: 'end' }}>
-        <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '12px', fontWeight: 600 }}>
-          <span>Pressed Roll</span>
-          <select value={rollId} onChange={(e) => setRollId(e.target.value)} className="sq-12" style={{ padding: '9px 10px', border: '1px solid var(--border-default)' }}>
+      <Card onSubmit={handleSubmit} className="lom-form-grid">
+        <FormHint />
+        <Field label={t('fieldPressedRoll')} auto={roll.isAuto}>
+          <select value={roll.value} onChange={(e) => { roll.set(e.target.value); cutMetersField.reset(); suitsField.reset(); }} className="lom-input sq-12">
             {pressedRolls.map((r) => (
               <option key={r.id} value={r.id}>{r.rollCode} ({formatMeters(r.metersCm)})</option>
             ))}
           </select>
-        </label>
-        <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '12px', fontWeight: 600 }}>
-          <span>Cut meters (CP)</span>
-          <input type="number" min="1" value={cutMeters} onChange={(e) => setCutMeters(e.target.value)} className="sq-12" style={{ padding: '9px 10px', border: '1px solid var(--border-default)' }} />
-        </label>
-        <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '12px', fontWeight: 600 }}>
-          <span>Meters / suit</span>
-          <input type="number" min="1" step="0.25" value={metersPerSuit} onChange={(e) => setMetersPerSuit(e.target.value)} className="sq-12" style={{ padding: '9px 10px', border: '1px solid var(--border-default)' }} />
-        </label>
-        <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '12px', fontWeight: 600 }}>
-          <span>Suits produced</span>
-          <input type="number" min="1" value={suitsCount} onChange={(e) => setSuitsCount(e.target.value)} className="sq-12" style={{ padding: '9px 10px', border: '1px solid var(--border-default)' }} />
-        </label>
-        <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '12px', fontWeight: 600 }}>
-          <span>Stitching (Rs/suit)</span>
-          <input type="number" min="0" value={stitchCostRs} onChange={(e) => setStitchCostRs(e.target.value)} className="sq-12" style={{ padding: '9px 10px', border: '1px solid var(--border-default)' }} />
-        </label>
-        <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '12px', fontWeight: 600 }}>
-          <span>Leftover ({leftoverM} m)</span>
-          <select value={disposition} onChange={(e) => setDisposition(e.target.value as 'remnant' | 'waste')} className="sq-12" style={{ padding: '9px 10px', border: '1px solid var(--border-default)' }}>
+        </Field>
+        <Field label={t('fieldCutMeters')} auto={cutMetersField.isAuto}>
+          <input type="number" min="1" step="0.01" required value={cutMeters} onChange={(e) => cutMetersField.set(e.target.value)} className="lom-input sq-12" />
+        </Field>
+        <Field label={t('fieldMetersPerSuit')}>
+          <input type="number" min="0.25" step="0.25" required value={metersPerSuit} onChange={(e) => setMetersPerSuit(e.target.value)} className="lom-input sq-12" />
+        </Field>
+        <Field label={t('fieldSuitsProduced')} auto={suitsField.isAuto}>
+          <input type="number" min="1" required value={suitsCount} onChange={(e) => suitsField.set(e.target.value)} className="lom-input sq-12" />
+        </Field>
+        <Field label={t('fieldStitchRate')}>
+          <input type="number" step="0.01" min="0" value={stitchCostRs} onChange={(e) => setStitchCostRs(e.target.value)} className="lom-input sq-12" />
+        </Field>
+        <Field label={t('fieldLeftover', { m: leftoverM })}>
+          <select value={disposition} onChange={(e) => setDisposition(e.target.value as 'remnant' | 'waste')} className="lom-input sq-12">
             <option value="remnant">{t('remnantKeepStock')}</option>
             <option value="waste">{t('remnantMarkWaste')}</option>
           </select>
-        </label>
-        <SquircleButton type="submit" variant="primary" radius={12} disabled={pressedRolls.length === 0}>
-          <Scissors size={14} />
-          <span>Save CP & Stitching</span>
-        </SquircleButton>
-      </form>
-    </div>
+        </Field>
+        <SaveBar label={t('fieldSuitsProduced')} value={t('cuttingSummary', { n: suitsCount || 0, m: leftoverM })}>
+          <SquircleButton type="submit" variant="primary" radius={12} size="lg" disabled={pressedRolls.length === 0}>
+            <Scissors size={16} />
+            <span>{t('cuttingSaveBtn')}</span>
+          </SquircleButton>
+        </SaveBar>
+      </Card>
+    </Page>
   );
 }
 
@@ -565,12 +592,14 @@ export function PackagingPage({ user }: { user: PreviewUser }) {
   const { t } = useI18n();
   const { state, mutate, actions } = useFactoryStore();
   const suitRolls = state.rolls.filter((r) => r.suitsCount > 0 && r.stage === 'cutting');
-  const [rollId, setRollId] = useState(suitRolls[0]?.id ?? '');
-  const [suitsCount, setSuitsCount] = useState('50');
+  const roll = useAutoField(suitRolls[0]?.id ?? '', (v) => suitRolls.some((r) => r.id === v));
+  const selectedRoll = suitRolls.find((r) => r.id === roll.value);
+  const suitsField = useAutoField(selectedRoll ? String(selectedRoll.suitsCount) : '');
+  const suitsCount = suitsField.value;
   const [costPerSuitRs, setCostPerSuitRs] = useState('40');
   const [selectedMats, setSelectedMats] = useState<string[]>(['Ribbon', 'Shopper bag']);
   const [newMat, setNewMat] = useState('');
-  const [msg, setMsg] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
+  const [msg, setMsg] = useState<BannerMsg>(null);
 
   const toggleMat = (m: string) => {
     setSelectedMats((prev) => (prev.includes(m) ? prev.filter((x) => x !== m) : [...prev, m]));
@@ -595,62 +624,81 @@ export function PackagingPage({ user }: { user: PreviewUser }) {
         const res = actions.recordPackaging(draft, {
           actorName: user.full_name,
           role: user.role,
-          suitsRollId: rollId || suitRolls[0]?.id,
+          suitsRollId: roll.value || suitRolls[0]?.id,
           suitsCount: Number(suitsCount),
           materialCostPerSuitPaisa: Math.round(Number(costPerSuitRs) * 100),
           materialsLabel: selectedMats.join(' + ') || 'Standard packing',
           date: new Date().toISOString().slice(0, 10),
         });
-        info = `${res.jobSerial}: Packaged ${suitsCount} suits (+${formatRs(res.totalPackagingPaisa)}).`;
+        info = t('msgPackagingSaved', { serial: res.jobSerial, n: suitsCount, cost: formatRs(res.totalPackagingPaisa) });
       });
+      roll.reset();
+      suitsField.reset();
       setMsg({ tone: 'ok', text: info });
     } catch (err) {
-      setMsg({ tone: 'err', text: err instanceof Error ? err.message : 'Failed' });
+      setMsg({ tone: 'err', text: err instanceof Error ? err.message : t('errGeneric') });
     }
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-      <div className="solid-card sq-24" style={{ padding: '18px 20px' }}>
-        <h1 className="font-display" style={{ margin: 0, fontSize: '20px' }}>{t('navPackaging')}</h1>
-        <p style={{ margin: '4px 0 0 0', fontSize: '13px', color: 'var(--text-muted)' }}>
-          Materials-only optional step. Adds packaging material cost per suit to the selected suits.
-        </p>
-      </div>
+    <Page>
+      <PageHeader title={t('navPackaging')} sub={t('packagingSub')} />
       <Banner msg={msg} />
 
-      <form onSubmit={handleSubmit} className="solid-card sq-24" style={{ padding: '18px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-          {state.packagingMaterials.map((m) => (
-            <label key={m} className="sq-12" style={{ padding: '6px 12px', background: 'var(--bg-subtle)', display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12.5px', fontWeight: 600 }}>
-              <input type="checkbox" checked={selectedMats.includes(m)} onChange={() => toggleMat(m)} />
-              <span>{m}</span>
-            </label>
-          ))}
-        </div>
+      <Card onSubmit={handleSubmit} className="lom-stack" style={{ gap: '16px' }}>
+        <fieldset style={{ border: 0, margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: '8px' }}>
+          <legend className="lom-field" style={{ padding: 0, marginBottom: '8px' }}>{t('packagingMaterialsTitle')}</legend>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+            {state.packagingMaterials.map((m) => {
+              const key = MATERIAL_LABEL[m];
+              return (
+                <label key={m} className="lom-chip sq-12">
+                  <input type="checkbox" checked={selectedMats.includes(m)} onChange={() => toggleMat(m)} />
+                  <span>{key ? t(key) : m}</span>
+                </label>
+              );
+            })}
+          </div>
+        </fieldset>
 
         {user.role === 'admin' ? (
-          <div style={{ display: 'flex', gap: '8px', maxWidth: '340px' }}>
-            <input value={newMat} onChange={(e) => setNewMat(e.target.value)} placeholder="Add custom material..." className="sq-12" style={{ flex: 1, padding: '8px 10px', border: '1px solid var(--border-default)' }} />
-            <SquircleButton type="button" variant="glass" size="sm" radius={12} onClick={handleAddCustomMat}>Add</SquircleButton>
+          <div style={{ display: 'flex', gap: '8px', maxWidth: '360px' }}>
+            <input
+              value={newMat}
+              onChange={(e) => setNewMat(e.target.value)}
+              placeholder={t('addCustomMatPlaceholder')}
+              aria-label={t('matCustomOther')}
+              className="lom-input sq-12"
+              style={{ flex: 1 }}
+            />
+            <SquircleButton type="button" variant="glass" size="sm" radius={12} onClick={handleAddCustomMat}>{t('addBtn')}</SquircleButton>
           </div>
         ) : null}
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '12px', alignItems: 'end' }}>
-          <select value={rollId} onChange={(e) => setRollId(e.target.value)} className="sq-12" style={{ padding: '9px 10px', border: '1px solid var(--border-default)' }}>
-            {suitRolls.map((r) => (
-              <option key={r.id} value={r.id}>{r.rollCode} ({r.suitsCount} suits)</option>
-            ))}
-          </select>
-          <input type="number" min="1" value={suitsCount} onChange={(e) => setSuitsCount(e.target.value)} placeholder="Suits" className="sq-12" style={{ padding: '9px 10px', border: '1px solid var(--border-default)' }} />
-          <input type="number" min="0" value={costPerSuitRs} onChange={(e) => setCostPerSuitRs(e.target.value)} placeholder="Rs / suit" className="sq-12" style={{ padding: '9px 10px', border: '1px solid var(--border-default)' }} />
-          <SquircleButton type="submit" variant="primary" radius={12} disabled={suitRolls.length === 0}>
-            <Package size={14} />
-            <span>Save Packaging</span>
-          </SquircleButton>
+        <div className="lom-form-grid">
+          <FormHint />
+          <Field label={t('fieldRoll')} auto={roll.isAuto}>
+            <select value={roll.value} onChange={(e) => { roll.set(e.target.value); suitsField.reset(); }} className="lom-input sq-12">
+              {suitRolls.map((r) => (
+                <option key={r.id} value={r.id}>{r.rollCode} ({t('unitSuits', { n: r.suitsCount })})</option>
+              ))}
+            </select>
+          </Field>
+          <Field label={t('fieldSuits')} auto={suitsField.isAuto}>
+            <input type="number" min="1" required value={suitsCount} onChange={(e) => suitsField.set(e.target.value)} className="lom-input sq-12" />
+          </Field>
+          <Field label={t('fieldRatePerSuit')}>
+            <input type="number" step="0.01" min="0" value={costPerSuitRs} onChange={(e) => setCostPerSuitRs(e.target.value)} className="lom-input sq-12" />
+          </Field>
+          <SaveBar label={t('packagingTotal')} value={formatRs(toInt(suitsCount, 1) * toInt(costPerSuitRs, 100))}>
+            <SquircleButton type="submit" variant="primary" radius={12} size="lg" disabled={suitRolls.length === 0}>
+              <Package size={16} />
+              <span>{t('packagingSaveBtn')}</span>
+            </SquircleButton>
+          </SaveBar>
         </div>
-      </form>
-    </div>
+      </Card>
+    </Page>
   );
 }
 
@@ -661,50 +709,48 @@ export function StockPage({ user }: { user: PreviewUser }) {
   const activeRolls = state.rolls.filter((r) => r.metersCm > 0 || r.suitsCount > 0 || r.yarnGrams > 0);
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-      <div className="solid-card sq-24" style={{ padding: '18px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <div>
-          <h1 className="font-display" style={{ margin: 0, fontSize: '20px' }}>{t('navStock')}</h1>
-          <p style={{ margin: '4px 0 0 0', fontSize: '13px', color: 'var(--text-muted)' }}>
-            Live roll-by-roll inventory: grey cloth, open cloth, stitched suits & remnants
-          </p>
-        </div>
-        <Layers size={20} style={{ color: 'var(--brand-green)' }} />
-      </div>
+    <Page>
+      <PageHeader title={t('navStock')} sub={t('stockSub')} actions={<Layers size={20} style={{ color: 'var(--brand-green)' }} />} />
 
-      <div className="solid-card sq-24" style={{ padding: '18px', overflowX: 'auto' }}>
-        <table className="ltr-numerals" style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
-          <thead>
-            <tr style={{ borderBottom: '1px solid var(--border-default)', color: 'var(--text-muted)' }}>
-              <th style={{ padding: '8px', textAlign: 'start' }}>Roll ID</th>
-              <th style={{ padding: '8px', textAlign: 'start' }}>Lot / Fabric</th>
-              <th style={{ padding: '8px', textAlign: 'start' }}>Stage</th>
-              <th style={{ padding: '8px', textAlign: 'start' }}>Location</th>
-              <th style={{ padding: '8px', textAlign: 'end' }}>Qty</th>
-              {canSeeCost ? <th style={{ padding: '8px', textAlign: 'end' }}>Stock Value</th> : null}
-              <th style={{ padding: '8px', textAlign: 'start' }}>History</th>
-            </tr>
-          </thead>
-          <tbody>
-            {activeRolls.map((r) => {
-              const lot = state.lots.find((l) => l.id === r.lotId);
-              return (
-                <tr key={r.id} style={{ borderBottom: '1px solid var(--border-default)' }}>
-                  <td dir="ltr" style={{ padding: '8px', fontWeight: 700 }}>{r.rollCode}</td>
-                  <td style={{ padding: '8px' }}>{lot?.lotCode} · {lot?.fabricName}</td>
-                  <td style={{ padding: '8px' }}>{r.stage}{r.isRemnant ? ' (Remnant)' : ''}</td>
-                  <td style={{ padding: '8px', color: 'var(--text-body)' }}>{r.location}</td>
-                  <td dir="ltr" style={{ padding: '8px', textAlign: 'end', fontWeight: 700 }}>
-                    {r.suitsCount > 0 ? `${r.suitsCount} suits` : r.metersCm > 0 ? formatMeters(r.metersCm) : `${r.yarnGrams / 1000} kg`}
-                  </td>
-                  {canSeeCost ? <td dir="ltr" style={{ padding: '8px', textAlign: 'end' }}>{formatRs(r.costPaisa)}</td> : null}
-                  <td style={{ padding: '8px', fontSize: '11.5px', color: 'var(--text-muted)' }}>{r.history[r.history.length - 1]}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-    </div>
+      <Card>
+        <DataTable
+          head={
+            <>
+              <th>{t('fieldRollId')}</th>
+              <th>{t('colLotFabric')}</th>
+              <th>{t('colStage')}</th>
+              <th>{t('colLocation')}</th>
+              <th className="num">{t('colQty')}</th>
+              {canSeeCost ? <th className="num">{t('colStockValue')}</th> : null}
+              <th>{t('colHistory')}</th>
+            </>
+          }
+        >
+          {activeRolls.map((r) => {
+            const lot = state.lots.find((l) => l.id === r.lotId);
+            return (
+              <Row key={r.id}>
+                <td><Num strong>{r.rollCode}</Num></td>
+                <td>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                    <LotSwatch lot={lot} />
+                    <Num>{lot?.lotCode}</Num> · {lot?.fabricName}
+                  </span>
+                </td>
+                <td>{t(STAGE_LABEL[r.stage])}{r.isRemnant ? ` (${t('remnantTag')})` : ''}</td>
+                <td style={{ color: 'var(--text-body)' }}>{r.location}</td>
+                <td className="num">
+                  <Num strong>
+                    {r.suitsCount > 0 ? t('unitSuits', { n: r.suitsCount }) : r.metersCm > 0 ? formatMeters(r.metersCm) : t('unitKg', { n: r.yarnGrams / 1000 })}
+                  </Num>
+                </td>
+                {canSeeCost ? <td className="num"><Num>{formatRs(r.costPaisa)}</Num></td> : null}
+                <td style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>{r.history[r.history.length - 1]}</td>
+              </Row>
+            );
+          })}
+        </DataTable>
+      </Card>
+    </Page>
   );
 }
