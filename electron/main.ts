@@ -12,7 +12,7 @@ function createWindow() {
     icon: path.join(__dirname, '../dist/brand/lom-icon.png'),
     backgroundColor: isMac ? '#00000000' : '#D5D8DD',
     titleBarStyle: isMac ? 'hiddenInset' : 'default',
-    trafficLightPosition: isMac ? { x: 18, y: 18 } : undefined,
+    trafficLightPosition: isMac ? { x: 16, y: 14 } : undefined,
     vibrancy: isMac ? 'under-window' : undefined,
     visualEffectState: isMac ? 'active' : undefined,
     transparent: isMac,

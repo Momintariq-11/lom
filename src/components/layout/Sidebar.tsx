@@ -187,6 +187,10 @@ export function Sidebar({
     .map((p) => p[0]?.toUpperCase())
     .join('');
 
+  const isMacDesktop =
+    typeof window !== 'undefined' &&
+    (window as { lomDesktop?: { platform?: string } }).lomDesktop?.platform === 'darwin';
+
   return (
     <aside
       className="no-print desktop-sidebar-shell"
@@ -196,7 +200,7 @@ export function Sidebar({
         height: '100vh',
         position: 'sticky',
         top: 0,
-        padding: '12px',
+        padding: isMacDesktop ? '38px 12px 12px 12px' : '12px',
       }}
     >
       {/* Floating Translucent Liquid Glass Sidebar (radius 24px, inner padding 12px -> concentric children radius 12px) */}
