@@ -385,6 +385,7 @@ export function ExpensesPage({ user }: { user: PreviewUser }) {
     'Transport',
     'Worker Wages',
     'Maintenance',
+    'Bills & Utilities',
   ];
 
   const handleSubmit = (e: FormEvent) => {

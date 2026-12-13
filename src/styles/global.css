@@ -328,11 +328,11 @@ html[data-theme='dark'] .lom-capsule-btn:not([data-active]):not(span):hover {
 }
 
 .lom-card:has(> .lom-table-wrap:only-child) {
-  padding: 2px;
+  padding: 4px;
 }
 
 .lom-card:has(> .lom-table-wrap:only-child) > .lom-table-wrap {
-  border-radius: calc(var(--radius-24) - 2px);
+  border-radius: calc(var(--radius-24) - 4px);
 }
 
 .lom-page-header {

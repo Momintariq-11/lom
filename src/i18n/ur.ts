@@ -396,7 +396,7 @@ export const ur: Record<TranslationKey, string> = {
   payBtn: 'ادا کریں',
   expensesSub: 'فیکٹری کے عام اخراجات (کرایہ، بجلی، تنخواہیں) یا کسی لاٹ پر لگنے والے اخراجات',
   fieldCategory: 'مد',
-  expGeneral: 'عام خرچ (نفع و نقصان)',
+  expGeneral: 'عمومی خرچہ (کسی لاٹ سے نہیں)',
   expAssignLot: '{lot} پر ڈالیں',
   expSaveBtn: 'خرچ محفوظ کریں (EXP)',
   msgExpenseRecorded: 'خرچ {serial} درج ہو گیا۔',

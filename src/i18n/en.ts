@@ -389,7 +389,7 @@ export const en = {
   payBtn: 'Pay',
   expensesSub: 'General factory overhead (rent, electricity, salaries) or lot-assigned expenses',
   fieldCategory: 'Category',
-  expGeneral: 'General (P&L overhead)',
+  expGeneral: 'General (No specific lot)',
   expAssignLot: 'Assign to {lot}',
   expSaveBtn: 'Save expense (EXP)',
   msgExpenseRecorded: 'Expense {serial} recorded.',

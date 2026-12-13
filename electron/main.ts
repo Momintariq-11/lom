@@ -32,10 +32,16 @@ function createWindow() {
   });
 
   const devUrl = process.env.VITE_DEV_SERVER_URL;
+  const liveUrl = process.env.LOM_LIVE_URL || 'https://lom.solviqx.com';
+  const localFile = path.join(__dirname, '../dist/index.html');
+
   if (devUrl) {
     void win.loadURL(devUrl);
   } else {
-    void win.loadFile(path.join(__dirname, '../dist/index.html'));
+    win.webContents.once('did-fail-load', () => {
+      void win.loadFile(localFile);
+    });
+    void win.loadURL(liveUrl);
   }
 }
 
