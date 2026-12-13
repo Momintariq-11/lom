@@ -377,6 +377,15 @@ export function ExpensesPage({ user }: { user: PreviewUser }) {
   const [msg, setMsg] = useState<BannerMsg>(null);
 
   const expenses = state.paymentsExpenses.filter((p) => p.docType === 'EXP');
+  const nextExpSerial = `EXP-${String(state.sequences.EXP + 1).padStart(4, '0')}`;
+  const expensePresets = [
+    'Electricity',
+    'Shop Petty Cash',
+    'Rent',
+    'Transport',
+    'Worker Wages',
+    'Maintenance',
+  ];
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -410,6 +419,25 @@ export function ExpensesPage({ user }: { user: PreviewUser }) {
       <Banner msg={msg} />
 
       <Card onSubmit={handleSubmit} className="lom-form-grid">
+        <div className="lom-span-all" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+            {expensePresets.map((preset) => (
+              <SquircleButton
+                key={preset}
+                type="button"
+                variant={category === preset ? 'primary' : 'glass'}
+                size="sm"
+                radius={8}
+                onClick={() => setCategory(preset)}
+              >
+                {preset}
+              </SquircleButton>
+            ))}
+          </div>
+          <span className="sq-8 ltr-numerals" style={{ padding: '4px 10px', background: 'var(--bg-subtle)', fontSize: '12px', fontWeight: 700, color: 'var(--text-body)' }}>
+            Next Serial: {nextExpSerial}
+          </span>
+        </div>
         <Field label={t('fieldCategory')}>
           <input value={category} onChange={(e) => setCategory(e.target.value)} required className="lom-input sq-12" />
         </Field>

@@ -327,6 +327,14 @@ html[data-theme='dark'] .lom-capsule-btn:not([data-active]):not(span):hover {
   padding: 16px 20px;
 }
 
+.lom-card:has(> .lom-table-wrap:only-child) {
+  padding: 2px;
+}
+
+.lom-card:has(> .lom-table-wrap:only-child) > .lom-table-wrap {
+  border-radius: calc(var(--radius-24) - 2px);
+}
+
 .lom-page-header {
   display: flex;
   justify-content: space-between;
