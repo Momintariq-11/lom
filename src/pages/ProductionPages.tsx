@@ -597,7 +597,7 @@ export function PackagingPage({ user }: { user: PreviewUser }) {
   const suitsField = useAutoField(selectedRoll ? String(selectedRoll.suitsCount) : '');
   const suitsCount = suitsField.value;
   const [costPerSuitRs, setCostPerSuitRs] = useState('40');
-  const [selectedMats, setSelectedMats] = useState<string[]>(['Ribbon', 'Shopper bag']);
+  const [selectedMats, setSelectedMats] = useState<string[]>(['Ribbon', 'Shopper bag', 'Cloth bag', 'Outer bag']);
   const [newMat, setNewMat] = useState('');
   const [msg, setMsg] = useState<BannerMsg>(null);
 
@@ -606,12 +606,14 @@ export function PackagingPage({ user }: { user: PreviewUser }) {
   };
 
   const handleAddCustomMat = () => {
-    if (!newMat.trim()) return;
+    const trimmed = newMat.trim();
+    if (!trimmed) return;
     mutate((draft) => {
-      if (!draft.packagingMaterials.includes(newMat.trim())) {
-        draft.packagingMaterials.push(newMat.trim());
+      if (!draft.packagingMaterials.includes(trimmed)) {
+        draft.packagingMaterials.push(trimmed);
       }
     });
+    setSelectedMats((prev) => (prev.includes(trimmed) ? prev : [...prev, trimmed]));
     setNewMat('');
   };
 
@@ -690,7 +692,10 @@ export function PackagingPage({ user }: { user: PreviewUser }) {
           <Field label={t('fieldRatePerSuit')}>
             <input type="number" step="0.01" min="0" value={costPerSuitRs} onChange={(e) => setCostPerSuitRs(e.target.value)} className="lom-input sq-12" />
           </Field>
-          <SaveBar label={t('packagingTotal')} value={formatRs(toInt(suitsCount, 1) * toInt(costPerSuitRs, 100))}>
+          <SaveBar
+            label={`${t('packagingTotal')} (${suitsCount || 0} × Rs ${costPerSuitRs || 0})`}
+            value={formatRs(toInt(suitsCount, 1) * toInt(costPerSuitRs, 100))}
+          >
             <SquircleButton type="submit" variant="primary" radius={12} size="lg" disabled={suitRolls.length === 0}>
               <Package size={16} />
               <span>{t('packagingSaveBtn')}</span>

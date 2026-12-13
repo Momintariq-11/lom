@@ -203,11 +203,41 @@ export function createSeededFactoryState(): FactoryState {
     date: '2026-12-11',
   });
 
+  // LOT-042: Sample Yarn in Knitting
+  purchaseClothOrYarn(s, {
+    actorName: 'Hamza Noor',
+    role: 'admin',
+    lotCode: 'LOT-042',
+    fabricName: 'Combed Cotton Yarn 40/1',
+    supplierId: 'sup-chenab',
+    materialType: 'yarn',
+    quantity: 250_000, // 250 kg
+    ratePerUnitPaisa: 95_000, // Rs 950/kg
+    paidPaisa: 23_750_000, // Paid in full so Chenab Yarn Traders starts at Rs 0
+    paymentMethod: 'bank',
+    date: '2026-12-11',
+  });
+
+  // Sample factory overhead expense so Expenses & Khata reflect real activity
+  recordPaymentOrExpense(s, {
+    actorName: 'Hamza Noor',
+    role: 'admin',
+    docType: 'EXP',
+    direction: 'out',
+    accountType: 'cash',
+    lotId: null,
+    category: 'Electricity',
+    amountPaisa: 1_500_000, // Rs 15,000
+    date: '2026-12-11',
+    notes: 'WAPDA factory meter bill',
+  });
+
   // Demo shade codes so the dashboard shows each lot's real colour
   const demoShades: Record<string, [string, string]> = {
     'LOT-039': ['EA-F639', '#2f6f5e'],
     'LOT-040': ['EA-6986', '#8a2d3b'],
     'LOT-041': ['EA-1204', '#c9b48a'],
+    'LOT-042': ['EA-3018', '#5b6d82'],
   };
   for (const lot of s.lots) {
     const shade = demoShades[lot.lotCode];

@@ -15,8 +15,8 @@ import {
 } from './factoryEngine';
 import { createSeededFactoryState } from './seedFactoryData';
 
-// v3: demo lots now carry shade codes; bumping re-seeds preview data once
-const STORAGE_KEY = 'lom_factory_state_v3';
+// v4: includes Knitting yarn lot, Electricity expense, and clean Chenab Rs 0 balance
+const STORAGE_KEY = 'lom_factory_state_v4';
 const CHANNEL_NAME = 'lom_factory_sync';
 
 interface FactoryStoreValue {

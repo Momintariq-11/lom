@@ -87,8 +87,8 @@ export const ur: Record<TranslationKey, string> = {
   // Stacked Metal Wallet Cards
   cardReceivableTitle: 'کل وصولی (بقایا)',
   cardReceivableSub: 'دکانوں اور ہول سیلرز کے ذمے',
-  cardBankTitle: 'بینک اور آن لائن بیلنس (لائیو)',
-  cardBankSub: 'IBFT · راست · بینک اکاؤنٹس',
+  cardBankTitle: 'آن لائن بینک اکاؤنٹ',
+  cardBankSub: 'آن لائن ٹرانسفر اور پی او ایس لین دین',
   cardCashTitle: 'کیش دراز بیلنس (لائیو)',
   cardCashSub: 'موجودہ نقد رقم',
 

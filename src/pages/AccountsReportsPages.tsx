@@ -61,6 +61,9 @@ export function LedgersPage({ user }: { user: PreviewUser }) {
     running += r.debitPaisa - r.creditPaisa;
     return { ...r, runningBalancePaisa: running };
   });
+  // Newest entries appear at the top by default, older entries move down
+  const displayRows = [...rowsWithBalance].reverse();
+  const totalExpensesPaisa = getAccountBalancePaisa(state, 'expenses');
 
   const receivables = state.parties
     .map((p) => ({ party: p, bal: getAccountBalancePaisa(state, `party:${p.id}`) }))
@@ -74,7 +77,9 @@ export function LedgersPage({ user }: { user: PreviewUser }) {
       ? t('acctCash')
       : accountKey === 'bank'
         ? t('acctBank')
-        : (state.parties.find((p) => `party:${p.id}` === accountKey)?.name ?? accountKey);
+        : accountKey === 'expenses'
+          ? t('navExpenses')
+          : (state.parties.find((p) => `party:${p.id}` === accountKey)?.name ?? accountKey);
 
   const handlePayment = (e: FormEvent) => {
     e.preventDefault();
@@ -121,15 +126,17 @@ export function LedgersPage({ user }: { user: PreviewUser }) {
 
   const handleExportCsv = () => {
     // CSV headers stay English so Excel / accountant tools read the columns predictably
+    const rangeLabel = fromDate || toDate ? `${fromDate || 'Start'} to ${toDate || 'Today'}` : 'All dates';
+    const meta = `LOM Statement,${accountName},${rangeLabel},Closing Balance: Rs ${running / 100}\n`;
     const header = 'Date,Serial,Description,Debit(Rs),Credit(Rs),Balance(Rs)\n';
-    const body = rowsWithBalance
+    const body = displayRows
       .map((r) => `${r.date},${r.serialNo},"${r.description}",${r.debitPaisa / 100},${r.creditPaisa / 100},${r.runningBalancePaisa / 100}`)
       .join('\n');
-    const blob = new Blob([header + body], { type: 'text/csv;charset=utf-8;' });
+    const blob = new Blob([meta + header + body], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `lom-ledger-${accountKey}.csv`;
+    a.download = `lom-statement-${accountKey}-${fromDate || 'all'}-${toDate || 'today'}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -157,7 +164,7 @@ export function LedgersPage({ user }: { user: PreviewUser }) {
                   serialNo: `STM-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}`,
                   date: new Date().toISOString().slice(0, 10),
                   partyName: accountName,
-                  items: rowsWithBalance.map((r) => ({
+                  items: displayRows.map((r) => ({
                     label: `${r.date} · ${r.serialNo} · ${r.description}`,
                     qty: formatRs(r.debitPaisa),
                     rate: formatRs(r.creditPaisa),
@@ -165,6 +172,7 @@ export function LedgersPage({ user }: { user: PreviewUser }) {
                   })),
                   totalLabel: t('printClosingBalance'),
                   totalValue: formatRs(running),
+                  notes: fromDate || toDate ? `Period: ${fromDate || 'Start'} to ${toDate || 'Today'}` : 'Period: All dates',
                 })
               }
             >
@@ -223,12 +231,23 @@ export function LedgersPage({ user }: { user: PreviewUser }) {
       </Card>
 
       <Card className="lom-stack">
-        <h2 className="font-display lom-h2" style={{ margin: 0 }}>{t('khataStatementTitle')}</h2>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+          <h2 className="font-display lom-h2" style={{ margin: 0 }}>{t('khataStatementTitle')}</h2>
+          <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', fontSize: '12.5px', fontWeight: 700 }}>
+            <span className="sq-8 ltr-numerals" style={{ padding: '4px 10px', background: 'var(--bg-subtle)' }}>
+              {t('printClosingBalance')}: {formatRs(running)}
+            </span>
+            <span className="sq-8 ltr-numerals" style={{ padding: '4px 10px', background: 'var(--status-warn-bg)', color: 'var(--status-warn)' }}>
+              {t('navExpenses')}: {formatRs(totalExpensesPaisa)}
+            </span>
+          </div>
+        </div>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'end', flexWrap: 'wrap', gap: '12px' }}>
           <Field label={t('fieldAccount')}>
             <select value={accountKey} onChange={(e) => setAccountKey(e.target.value)} className="lom-input sq-12" style={{ fontWeight: 700 }}>
               <option value="cash">{t('acctCashDrawer', { bal: formatRs(getAccountBalancePaisa(state, 'cash')) })}</option>
               <option value="bank">{t('acctBankAccounts', { bal: formatRs(getAccountBalancePaisa(state, 'bank')) })}</option>
+              <option value="expenses">{t('navExpenses')} ({formatRs(totalExpensesPaisa)})</option>
               {state.parties.map((p) => (
                 <option key={p.id} value={`party:${p.id}`}>
                   {p.name} ({formatRs(getAccountBalancePaisa(state, `party:${p.id}`))})
@@ -264,7 +283,7 @@ export function LedgersPage({ user }: { user: PreviewUser }) {
             </>
           }
         >
-          {rowsWithBalance.map((r) => (
+          {displayRows.map((r) => (
             <Row key={r.id}>
               <td><Num>{r.date}</Num></td>
               <td><Num strong>{r.serialNo}</Num></td>

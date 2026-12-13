@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { PAGE_ICON } from '../../config/navIcons';
 import { canAccessPage, NAV_ITEMS, NAV_SECTIONS, type PageId } from '../../config/navigation';
 import { useI18n } from '../../i18n';
+import { useFactoryStore } from '../../lib/factoryStore';
 import { FADE_QUICK, SPRING_ACCORDION, SPRING_FAST, SPRING_LOGO_FLIGHT } from '../../lib/motion';
 import { LomLogo } from '../brand/LomLogo';
 import { SolviqxCredit } from '../brand/SolviqxCredit';
@@ -137,15 +138,18 @@ function NavRow({ id, label, isActive, badge, reduced, onSelect }: NavRowProps) 
       {badge && badge > 0 ? (
         <span
           className="sq-4 ltr-numerals"
+          title={`${badge} pending`}
           style={{
             fontSize: '11px',
             fontWeight: 700,
-            padding: '1px 6px',
+            padding: '2px 7px',
             background: 'var(--status-warn-bg)',
             color: 'var(--status-warn)',
+            whiteSpace: 'nowrap',
+            flexShrink: 0,
           }}
         >
-          {badge}
+          {badge} {id === 'dyeing' ? 'pending' : ''}
         </span>
       ) : null}
     </motion.button>
@@ -164,6 +168,10 @@ export function Sidebar({
   heroFlightActive,
 }: SidebarProps) {
   const { t, lang } = useI18n();
+  const { state } = useFactoryStore();
+  const pendingDyeingCount = state.challans.filter(
+    (c) => c.stage === 'dyeing' && (c.status === 'open' || c.status === 'partial'),
+  ).length;
   const reduced = useReducedMotion();
 
   // Dropdown groups: the group holding the open page unfolds by itself; others open on tap
@@ -356,7 +364,7 @@ export function Sidebar({
                             id={item.id}
                             label={t(item.labelKey)}
                             isActive={activePage === item.id}
-                            badge={item.badgeCount}
+                            badge={item.id === 'dyeing' ? pendingDyeingCount : item.badgeCount}
                             reduced={reduced}
                             onSelect={() => onSelectPage(item.id)}
                           />

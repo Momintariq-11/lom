@@ -80,8 +80,8 @@ export const en = {
   // Stacked Metal Wallet Cards
   cardReceivableTitle: 'Total receivable',
   cardReceivableSub: 'Due from shops & wholesalers',
-  cardBankTitle: 'Closing bank & online (live)',
-  cardBankSub: 'IBFT · Raast · Bank accounts',
+  cardBankTitle: 'Online Bank Account',
+  cardBankSub: 'Online Transfer and POS Transactions',
   cardCashTitle: 'Closing cash (live)',
   cardCashSub: 'Cash drawer balance',
 
