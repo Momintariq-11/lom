@@ -328,13 +328,23 @@ html[data-theme='dark'] .lom-capsule-btn:not([data-active]):not(span):hover {
   padding: 16px 20px;
 }
 
+.lom-card:has(.lom-table-wrap),
+.solid-card:has(.lom-table-wrap) {
+  padding: 16px 6px 6px 6px;
+}
+
+.lom-card:has(.lom-table-wrap) > :not(.lom-table-wrap),
+.solid-card:has(.lom-table-wrap) > :not(.lom-table-wrap) {
+  padding-inline: 14px;
+}
+
 .lom-card:has(> .lom-table-wrap:only-child),
 .solid-card:has(> .lom-table-wrap:only-child) {
   padding: 6px;
 }
 
-.lom-card:has(> .lom-table-wrap:only-child) > .lom-table-wrap,
-.solid-card:has(> .lom-table-wrap:only-child) > .lom-table-wrap {
+.lom-card:has(.lom-table-wrap) > .lom-table-wrap,
+.solid-card:has(.lom-table-wrap) > .lom-table-wrap {
   border-radius: calc(var(--radius-24) - 6px);
 }
 
