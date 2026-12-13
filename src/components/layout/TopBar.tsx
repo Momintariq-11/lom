@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Bell, Globe, Menu, Plus, ShieldCheck, WifiOff } from 'lucide-react';
+import { ArrowLeftRight, Bell, Globe, Menu, Plus, RefreshCw, ShieldCheck, WifiOff } from 'lucide-react';
 import { useI18n } from '../../i18n';
 
 interface TopBarProps {
@@ -76,6 +76,16 @@ export function TopBar({
           <button type="button" onClick={toggleLang} data-testid="topbar-lang-toggle" className="lom-capsule-btn">
             <Globe size={16} />
             <span>{t('langToggleLabel')}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            aria-label="Refresh"
+            title="Refresh / Check for updates"
+            className="lom-capsule-btn"
+            style={{ padding: '0 10px' }}
+          >
+            <RefreshCw size={15} />
           </button>
           <button type="button" onClick={onOpenAlerts} aria-label={t('alertsTitle')} className="lom-capsule-btn" style={{ padding: '0 12px' }}>
             <Bell size={17} />

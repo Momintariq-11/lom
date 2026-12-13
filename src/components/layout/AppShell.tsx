@@ -69,6 +69,28 @@ export function AppShell({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [onSelectPage, user.flags, user.role]);
 
+  // Pull down at the very top of the page to reload/check for latest live web build
+  useEffect(() => {
+    let pullStartY: number | null = null;
+    const onTouchStart = (e: TouchEvent) => {
+      if (window.scrollY <= 0) pullStartY = e.touches[0]?.clientY ?? null;
+    };
+    const onTouchEnd = (e: TouchEvent) => {
+      if (pullStartY === null) return;
+      const endY = e.changedTouches[0]?.clientY ?? pullStartY;
+      if (window.scrollY <= 0 && endY - pullStartY > 90) {
+        window.location.reload();
+      }
+      pullStartY = null;
+    };
+    window.addEventListener('touchstart', onTouchStart, { passive: true });
+    window.addEventListener('touchend', onTouchEnd, { passive: true });
+    return () => {
+      window.removeEventListener('touchstart', onTouchStart);
+      window.removeEventListener('touchend', onTouchEnd);
+    };
+  }, []);
+
   return (
     <motion.div
       initial={
