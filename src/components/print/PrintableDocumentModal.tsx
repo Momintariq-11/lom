@@ -90,12 +90,20 @@ export function PrintableDocumentModal({ doc, onClose, initialMode = 'a4' }: Pri
     window.print();
   }, []);
 
-  if (typeof document === 'undefined') return null;
+  // The security policy blocks inline CSS text, so the paper size is added as a rule instead
+  useLayoutEffect(() => {
+    if (!doc) return;
+    const style = document.createElement('style');
+    document.head.append(style);
+    style.sheet?.insertRule(
+      mode === 'thermal'
+        ? `@page { size: 80mm ${sheetHeightMm}mm; margin: 0; }`
+        : '@page { size: A4 portrait; margin: 14mm; }',
+    );
+    return () => style.remove();
+  }, [doc, mode, sheetHeightMm]);
 
-  const pageCss =
-    mode === 'thermal'
-      ? `@page { size: 80mm ${sheetHeightMm}mm; margin: 0; }`
-      : '@page { size: A4 portrait; margin: 14mm; }';
+  if (typeof document === 'undefined') return null;
 
   return createPortal(
     <AnimatePresence>
@@ -114,7 +122,6 @@ export function PrintableDocumentModal({ doc, onClose, initialMode = 'a4' }: Pri
             if (e.target === e.currentTarget) onClose();
           }}
         >
-          <style>{pageCss}</style>
           <motion.div
             className="lom-print-dialog"
             initial={reduced ? false : { opacity: 0, y: 16, scale: 0.98 }}

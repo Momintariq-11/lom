@@ -38,9 +38,13 @@ function createWindow() {
   if (devUrl) {
     void win.loadURL(devUrl);
   } else {
-    win.webContents.once('did-fail-load', () => {
+    // Only when the app itself fails to load, not the small security check frame on the login page
+    const openLocalCopy = (_event: unknown, _code: number, _text: string, _url: string, isMainFrame: boolean) => {
+      if (!isMainFrame) return;
+      win.webContents.off('did-fail-load', openLocalCopy);
       void win.loadFile(localFile);
-    });
+    };
+    win.webContents.on('did-fail-load', openLocalCopy);
     void win.loadURL(liveUrl);
   }
 }

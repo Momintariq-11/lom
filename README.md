@@ -22,7 +22,7 @@ If the update adds a file to `d1/migrations/`, run `npm run database:update` fir
   ```bash
   npm run user:add -- "Full Name" name@example.com admin
   ```
-- Logins live only in the database, and passwords are stored scrambled, so nobody can read them back. Ten wrong passwords pause that login for 15 minutes.
+- Logins live only in the database, and passwords are stored scrambled, so nobody can read them back. Ten wrong passwords pause that login for 15 minutes. One internet connection gets 20 tries in 15 minutes, and 5 for any one login.
 
 ## Put it on a device
 - **Windows laptop (Edge or Chrome):** open the address, then use the install icon in the address bar.
@@ -39,7 +39,16 @@ npm run user:add -- "Owner Name" owner@example.com admin
 npm run publish:live
 ```
 
+## Secrets
+Set these in Cloudflare under **Workers & Pages > lom-textile > Settings > Variables and Secrets**, as type **Secret**. Both come from **Turnstile** in the Cloudflare dashboard. Nobody can sign in until both are set.
+
+| Name | What it is |
+| --- | --- |
+| `TURNSTILE_SITE_KEY` | The widget's site key |
+| `TURNSTILE_SECRET` | The widget's secret key |
+
 ## Try changes without touching live data
+Put the same two names in a file called `.dev.vars` (never uploaded), using the test keys from Cloudflare's Turnstile testing page. Then:
 ```bash
 npm run dev
 npm run user:add -- "Test" test@example.com admin --local   # once, in a second terminal
@@ -58,6 +67,8 @@ This uses a separate practice database on your own computer.
 | `src/i18n/` | English and Urdu words |
 | `server/apiRoutes.ts` | Sign-in, staff and data requests |
 | `server/passwords.ts` | Checks passwords |
+| `server/loginProtection.ts` | Blocks bots, password guessing and requests from other sites |
+| `public/_headers` | Security rules the browser follows |
 | `server/sharedRecords.ts` | Reads and saves the shared factory data |
 | `d1/migrations/` | Sets up the database tables |
 | `desktop/appWindow.ts` | The Mac app's window, which opens the live address |

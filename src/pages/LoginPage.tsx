@@ -5,6 +5,7 @@ import { useI18n } from '../i18n';
 import { FADE_QUICK, SPRING_LOGO_FLIGHT } from '../lib/motion';
 import { passwordKey } from '../lib/passwordKey';
 import { apiRequest, type ProfileRecord } from '../lib/serverConnection';
+import { TurnstileCheck } from '../components/auth/TurnstileCheck';
 import { LomLogo } from '../components/brand/LomLogo';
 import { SolviqxCredit } from '../components/brand/SolviqxCredit';
 import { GlassSurface } from '../components/ui/GlassSurface';
@@ -23,6 +24,8 @@ export function LoginPage({ isFlying, onSkipFlight, onLoginSuccess }: LoginPageP
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const [tries, setTries] = useState(0);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -36,11 +39,13 @@ export function LoginPage({ isFlying, onSkipFlight, onLoginSuccess }: LoginPageP
     try {
       const { user } = await apiRequest<{ user: ProfileRecord }>('/api/auth/login', {
         method: 'POST',
-        body: JSON.stringify({ email: email.trim(), key: await passwordKey(email, password) }),
+        body: JSON.stringify({ email: email.trim(), key: await passwordKey(email, password), turnstileToken }),
       });
       onLoginSuccess(user);
     } catch (err) {
       setError(err instanceof Error ? err.message : t('invalidCredentialsError'));
+      // Each token works once, so the next try needs a fresh check
+      setTries((n) => n + 1);
     } finally {
       setSubmitting(false);
     }
@@ -228,12 +233,14 @@ export function LoginPage({ isFlying, onSkipFlight, onLoginSuccess }: LoginPageP
                   />
                 </div>
 
+                <TurnstileCheck key={tries} onToken={setTurnstileToken} onFail={() => setError(t('securityCheckFailed'))} />
+
                 <SquircleButton
                   type="submit"
                   variant="primary"
                   radius={12}
                   size="lg"
-                  disabled={submitting}
+                  disabled={submitting || !turnstileToken}
                   data-testid="login-submit-btn"
                   style={{ width: '100%', marginTop: '4px' }}
                 >

@@ -1,3 +1,4 @@
+import { clearLoginTries, countLoginTry, isFromOurApp, loginTry, passedTurnstile } from './loginProtection';
 import { hashPasswordKey, hashToken, isPasswordKey, newSessionToken, verifyPasswordKey } from './passwords';
 import { isValidRecord, readState, staffMayWrite, writeState } from './sharedRecords';
 
@@ -15,6 +16,9 @@ export interface D1DatabaseLike {
 
 export interface Env {
   DB: D1DatabaseLike;
+  /** Both come from Cloudflare settings, never from the code */
+  TURNSTILE_SITE_KEY?: string;
+  TURNSTILE_SECRET?: string;
 }
 
 interface UserRow {
@@ -101,12 +105,34 @@ export default {
     const path = url.pathname;
 
     try {
+      if (!isFromOurApp(req)) {
+        return json({ error: 'This request did not come from the app' }, 403);
+      }
+
+      // GET /api/auth/login-setup (the public half of the Turnstile key, for the login page)
+      if (path === '/api/auth/login-setup' && req.method === 'GET') {
+        return env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET
+          ? json({ turnstileSiteKey: env.TURNSTILE_SITE_KEY })
+          : json({ error: 'Sign-in is not set up yet' }, 503);
+      }
+
       // POST /api/auth/login
       if (path === '/api/auth/login' && req.method === 'POST') {
-        const body = (await req.json()) as { email?: string; key?: unknown };
-        const email = body.email?.trim().toLowerCase() ?? '';
+        const body = (await req.json()) as { email?: unknown; key?: unknown; turnstileToken?: unknown };
+        const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
         if (!email || !isPasswordKey(body.key)) {
           return json({ error: 'Email and password are required' }, 400);
+        }
+        // Without its secret the check cannot run, so nobody gets in
+        if (!env.TURNSTILE_SECRET) {
+          return json({ error: 'Sign-in is not set up yet' }, 503);
+        }
+        const thisTry = await loginTry(req, email);
+        if (!(await countLoginTry(env.DB, thisTry))) {
+          return json({ error: 'Too many tries. Wait 15 minutes and try again.' }, 429);
+        }
+        if (!(await passedTurnstile(env.TURNSTILE_SECRET, body.turnstileToken, req))) {
+          return json({ error: 'The security check did not pass. Please try again.' }, 403);
         }
 
         const user = await env.DB.prepare('select * from users where lower(email) = ?')
@@ -129,6 +155,7 @@ export default {
           return json({ error: 'Invalid email or password' }, 401);
         }
         await env.DB.prepare('delete from login_failures where user_id = ?').bind(user.id).run();
+        await clearLoginTries(env.DB, thisTry);
 
         const token = newSessionToken();
         const tokenHash = await hashToken(token);
@@ -389,7 +416,9 @@ export default {
         if (currentUser.role !== 'admin') {
           return json({ error: 'Forbidden: Admin access required' }, 403);
         }
-        const logs = await env.DB.prepare('select * from audit_logs order by id desc limit 100').all();
+        const logs = await env.DB.prepare(
+          `select * from audit_logs where table_name <> 'login_attempts' order by id desc limit 100`,
+        ).all();
         return json({ logs: logs.results });
       }
 

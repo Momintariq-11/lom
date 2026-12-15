@@ -57,6 +57,7 @@ export const en = {
   loginSubtitle: 'Use the email and password provided by the factory admin.',
   emailLabel: 'Email address',
   passwordLabel: 'Password',
+  securityCheckFailed: 'The security check did not load. Check the internet, then refresh the page.',
   signInBtn: 'Sign in',
   signingIn: 'Signing in…',
   skipTransitionHint: 'Click or press any key to skip animation',

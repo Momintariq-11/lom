@@ -64,6 +64,7 @@ export const ur: Record<TranslationKey, string> = {
   loginSubtitle: 'فیکٹری ایڈمن کی طرف سے دیا گیا ای میل اور پاس ورڈ درج کریں۔',
   emailLabel: 'ای میل ایڈریس',
   passwordLabel: 'پاس ورڈ',
+  securityCheckFailed: 'سیکیورٹی چیک لوڈ نہیں ہوا۔ انٹرنیٹ چیک کریں، پھر صفحہ ریفریش کریں۔',
   signInBtn: 'لاگ اِن کریں',
   signingIn: 'لاگ اِن ہو رہا ہے…',
   skipTransitionHint: 'اینیمیشن روکنے کے لیے کلک کریں یا کوئی بٹن دبائیں',
