@@ -47,8 +47,6 @@ Edit the Urdu or English column below and return it whenever you want any factor
 | `accountLanguageLabel` | Account language | اکاؤنٹ کی زبان |
 | `accountLanguageHint` | Saved to your login profile across web and Mac. | یہ انتخاب آپ کے اکاؤنٹ پر ویب اور میک دونوں میں محفوظ رہتا ہے۔ |
 | `phaseOnePreviewNotice` | Phase 1 Design Preview — Connected to live Supabase Postgres in Phase 2. | فیز 1 ڈیزائن پری ویو — فیز 2 میں لائیو Supabase ڈیٹا بیس سے جڑے گا۔ |
-| `switchPreviewAdmin` | Preview as Admin | ایڈمن پری ویو |
-| `switchPreviewStaff` | Preview as Cashier | کیشیئر پری ویو |
 | `loginTitle` | Sign in to LOM | LOM میں لاگ اِن کریں |
 | `loginSubtitle` | Use the email and password provided by the factory admin. | فیکٹری ایڈمن کی طرف سے دیا گیا ای میل اور پاس ورڈ درج کریں۔ |
 | `emailLabel` | Email address | ای میل ایڈریس |
@@ -63,7 +61,8 @@ Edit the Urdu or English column below and return it whenever you want any factor
 | `savePasswordBtn` | Save password & enter | پاس ورڈ محفوظ کر کے داخل ہوں |
 | `invalidCredentialsError` | Enter a valid email and password. | درست ای میل اور پاس ورڈ درج کریں۔ |
 | `passwordMismatchError` | Passwords do not match or are under 8 characters. | پاس ورڈ ایک جیسے نہیں ہیں یا 8 حروف سے کم ہیں۔ |
-| `dashboardEyebrow` | Friday, 11 Dec 2026 · Day Open | جمعہ، 11 دسمبر 2026 · دن کھلا ہے |
+| `dashboardDayOpen` | {date} · Day Open | {date} · دن کھلا ہے |
+| `dashboardDayClosed` | {date} · Day Closed | {date} · دن بند ہے |
 | `dashboardGreeting` | Factory floor, | فیکٹری کی صورتحال، |
 | `todaySalesLabel` | Today sales · Shop & Wholesale | آج کی سیل · دکان اور ہول سیل |
 | `openSaleAction` | New sale | نئی سیل |
@@ -178,3 +177,8 @@ Edit the Urdu or English column below and return it whenever you want any factor
 | `commandEmpty` | No matching screens or records. | کوئی متعلقہ صفحہ یا ریکارڈ نہیں ملا۔ |
 | `phaseTargetBadge` | Scheduled in Phase | مقررہ فیز |
 | `phasePlaceholderBody` | Visual layout and design tokens are ready in LOM Phase 1. Database transactions and live actions wire in the upcoming build phase. | LOM فیز 1 میں اس اسکرین کا ڈیزائن اور رنگ مکمل ہیں۔ لائیو ڈیٹا بیس اور کارروائی اگلے فیز میں جڑے گی۔ |
+| `addStaffTitle` | Add a cashier | نیا کیشیئر شامل کریں |
+| `addStaffBtn` | Add cashier | کیشیئر شامل کریں |
+| `tempPasswordLabel` | Temporary password | عارضی پاس ورڈ |
+| `tempPasswordHint` | At least 8 characters. They choose their own when they first sign in. | کم از کم 8 حروف۔ پہلی بار لاگ اِن پر وہ اپنا پاس ورڈ خود رکھیں گے۔ |
+| `msgStaffAdded` | {name} can now sign in. They can sell; tick more below if needed. | {name} اب لاگ اِن کر سکتے ہیں۔ وہ فروخت کر سکتے ہیں؛ مزید اجازت نیچے سے دیں۔ |

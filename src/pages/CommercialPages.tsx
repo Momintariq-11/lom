@@ -1,7 +1,7 @@
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { AlertTriangle, Ban, Check, Lock, Plus, Printer, ShoppingBag, Users } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
-import type { PreviewUser } from '../components/layout/Sidebar';
+import type { SignedInUser } from '../components/layout/Sidebar';
 import { PrintableDocumentModal, type PrintableDocumentData } from '../components/print/PrintableDocumentModal';
 import { saleStamp, saleToPrintDoc } from '../components/print/saleDoc';
 import { AnimatedNumber } from '../components/ui/AnimatedNumber';
@@ -18,7 +18,7 @@ import { channelForParty, lastClothPurchase, lastSale, nextLotCode, paisaToInput
 
 const PARTY_TYPES = Object.keys(PARTY_TYPE_LABEL) as PartyType[];
 
-export function PurchasesPage({ user }: { user: PreviewUser }) {
+export function PurchasesPage({ user }: { user: SignedInUser }) {
   const { t } = useI18n();
   const { state, mutate, actions } = useFactoryStore();
   const suppliers = state.parties.filter((p) => p.partyType === 'supplier');
@@ -37,12 +37,12 @@ export function PurchasesPage({ user }: { user: PreviewUser }) {
 
   const purchases = state.stageDocs.filter((d) => d.docType === 'PUR');
 
-  const handleCreate = (e: FormEvent) => {
+  const handleCreate = async (e: FormEvent) => {
     e.preventDefault();
     setMsg(null);
     try {
       let info = '';
-      mutate((draft) => {
+      await mutate((draft) => {
         const res = actions.purchaseClothOrYarn(draft, {
           actorName: user.full_name,
           role: user.role,
@@ -69,12 +69,12 @@ export function PurchasesPage({ user }: { user: PreviewUser }) {
     }
   };
 
-  const handleCancel = (serialNo: string) => {
+  const handleCancel = async (serialNo: string) => {
     const reason = window.prompt(t('fieldCancelReason'));
     if (!reason) return;
     setMsg(null);
     try {
-      mutate((draft) => {
+      await mutate((draft) => {
         actions.cancelPurchaseDocument(draft, {
           actorName: user.full_name,
           role: user.role,
@@ -96,7 +96,7 @@ export function PurchasesPage({ user }: { user: PreviewUser }) {
       <Card onSubmit={handleCreate} className="lom-form-grid">
         <FormHint />
         <Field label={t('fieldSupplier')} auto={supplier.isAuto}>
-          <select value={supplier.value} onChange={(e) => supplier.set(e.target.value)} className="lom-input sq-12">
+          <select required value={supplier.value} onChange={(e) => supplier.set(e.target.value)} className="lom-input sq-12">
             {suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
           </select>
         </Field>
@@ -192,7 +192,7 @@ export function PurchasesPage({ user }: { user: PreviewUser }) {
   );
 }
 
-export function SalesPage({ user }: { user: PreviewUser }) {
+export function SalesPage({ user }: { user: SignedInUser }) {
   const { t } = useI18n();
   const { state, mutate, actions } = useFactoryStore();
   const reduced = useReducedMotion();
@@ -236,7 +236,7 @@ export function SalesPage({ user }: { user: PreviewUser }) {
   const paid = useAutoField(paisaToInput(totalPaisa));
   const paidRs = paid.value;
 
-  const handleSaveSale = (e: FormEvent) => {
+  const handleSaveSale = async (e: FormEvent) => {
     e.preventDefault();
     setMsg(null);
     if (isBelowCost && !confirmBelowCost) {
@@ -245,7 +245,7 @@ export function SalesPage({ user }: { user: PreviewUser }) {
     }
     try {
       let serial = '';
-      mutate((draft) => {
+      await mutate((draft) => {
         const res = actions.recordSale(draft, {
           actorName: user.full_name,
           role: user.role,
@@ -273,11 +273,11 @@ export function SalesPage({ user }: { user: PreviewUser }) {
     }
   };
 
-  const handleCancelSale = (serialNo: string) => {
+  const handleCancelSale = async (serialNo: string) => {
     const reason = window.prompt(t('fieldCancelReason'));
     if (!reason) return;
     try {
-      mutate((draft) => actions.cancelSaleDocument(draft, { actorName: user.full_name, role: user.role, serialNo, reason }));
+      await mutate((draft) => actions.cancelSaleDocument(draft, { actorName: user.full_name, role: user.role, serialNo, reason }));
       setMsg({ tone: 'ok', text: t('msgSaleCancelled', { serial: serialNo }) });
     } catch (err) {
       setMsg({ tone: 'err', text: err instanceof Error ? err.message : t('errGeneric') });
@@ -293,7 +293,7 @@ export function SalesPage({ user }: { user: PreviewUser }) {
         <div className="lom-form-grid">
           <FormHint />
           <Field label={t('fieldCustomer')} auto={party.isAuto}>
-            <select value={party.value} onChange={(e) => { party.set(e.target.value); channel.reset(); rate.reset(); }} className="lom-input sq-12">
+            <select required value={party.value} onChange={(e) => { party.set(e.target.value); channel.reset(); rate.reset(); }} className="lom-input sq-12">
               {customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </Field>
@@ -312,7 +312,7 @@ export function SalesPage({ user }: { user: PreviewUser }) {
             ) : null}
           </Field>
           <Field label={t('fieldStockItem')} auto={roll.isAuto}>
-            <select value={rollId} onChange={(e) => { roll.set(e.target.value); rate.reset(); setQty('1'); }} className="lom-input sq-12">
+            <select required value={rollId} onChange={(e) => { roll.set(e.target.value); rate.reset(); setQty('1'); }} className="lom-input sq-12">
               {sellableRolls.map((r) => (
                 <option key={r.id} value={r.id}>
                   {r.rollCode} ({r.suitsCount > 0 ? t('unitSuits', { n: r.suitsCount }) : formatMeters(r.metersCm)})
@@ -460,26 +460,33 @@ export function PartiesPage() {
   const [partyType, setPartyType] = useState<PartyType>('wholesaler');
   const [phone, setPhone] = useState('');
   const [city, setCity] = useState('Faisalabad');
+  const [msg, setMsg] = useState<BannerMsg>(null);
 
-  const handleAdd = (e: FormEvent) => {
+  const handleAdd = async (e: FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
-    mutate((draft) => {
-      draft.parties.push({
-        id: `pty-${Date.now()}`,
-        name: name.trim(),
-        partyType,
-        phone: phone.trim() || '—',
-        city: city.trim() || 'Faisalabad',
+    setMsg(null);
+    try {
+      await mutate((draft) => {
+        draft.parties.push({
+          id: `pty-${Date.now()}`,
+          name: name.trim(),
+          partyType,
+          phone: phone.trim() || '—',
+          city: city.trim() || 'Faisalabad',
+        });
       });
-    });
-    setName('');
-    setPhone('');
+      setName('');
+      setPhone('');
+    } catch (err) {
+      setMsg({ tone: 'err', text: err instanceof Error ? err.message : t('errGeneric') });
+    }
   };
 
   return (
     <Page>
       <PageHeader title={t('navParties')} sub={t('partiesSub')} actions={<Users size={20} style={{ color: 'var(--brand-green)' }} />} />
+      <Banner msg={msg} />
 
       <Card onSubmit={handleAdd} className="lom-form-grid">
         <Field label={t('fieldPartyName')}>

@@ -1,18 +1,18 @@
-import { KeyRound, X } from 'lucide-react';
+import { KeyRound } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { useI18n } from '../../i18n';
-import { apiRequest, isApiConfigured } from '../../lib/api';
+import { passwordKey } from '../../lib/passwordKey';
+import { apiRequest } from '../../lib/serverConnection';
 import { GlassSurface } from '../ui/GlassSurface';
 import { SquircleButton } from '../ui/SquircleButton';
 
 interface ForcePasswordModalProps {
   open: boolean;
+  email: string;
   onSuccess: () => void;
-  onDismiss?: () => void;
-  required?: boolean;
 }
 
-export function ForcePasswordModal({ open, onSuccess, onDismiss, required = false }: ForcePasswordModalProps) {
+export function ForcePasswordModal({ open, email, onSuccess }: ForcePasswordModalProps) {
   const { t } = useI18n();
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -33,19 +33,17 @@ export function ForcePasswordModal({ open, onSuccess, onDismiss, required = fals
       return;
     }
 
-    if (isApiConfigured()) {
-      setSaving(true);
-      try {
-        await apiRequest('/api/auth/change-password', {
-          method: 'POST',
-          body: JSON.stringify({ password }),
-        });
-        setSaving(false);
-      } catch (err) {
-        setSaving(false);
-        setError(err instanceof Error ? err.message : 'Failed to update password');
-        return;
-      }
+    setSaving(true);
+    try {
+      await apiRequest('/api/auth/change-password', {
+        method: 'POST',
+        body: JSON.stringify({ key: await passwordKey(email, password) }),
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update password');
+      return;
+    } finally {
+      setSaving(false);
     }
 
     setPassword('');
@@ -76,16 +74,6 @@ export function ForcePasswordModal({ open, onSuccess, onDismiss, required = fals
               {t('forcePassTitle')}
             </h2>
           </div>
-          {!required && onDismiss ? (
-            <button
-              type="button"
-              onClick={onDismiss}
-              aria-label="Close"
-              style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: 'var(--text-muted)' }}
-            >
-              <X size={18} />
-            </button>
-          ) : null}
         </div>
 
         <p style={{ margin: '0 0 16px 0', fontSize: '13px', color: 'var(--text-body)' }}>{t('forcePassSub')}</p>
@@ -95,6 +83,7 @@ export function ForcePasswordModal({ open, onSuccess, onDismiss, required = fals
             <span>{t('newPasswordLabel')}</span>
             <input
               type="password"
+              autoComplete="new-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
@@ -113,6 +102,7 @@ export function ForcePasswordModal({ open, onSuccess, onDismiss, required = fals
             <span>{t('confirmPasswordLabel')}</span>
             <input
               type="password"
+              autoComplete="new-password"
               value={confirm}
               onChange={(e) => setConfirm(e.target.value)}
               required

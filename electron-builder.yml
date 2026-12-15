@@ -2,12 +2,12 @@ appId: com.solviqx.lom.textile
 productName: LOM Textile Factory
 copyright: Copyright © 2026 Solviqx
 electronDist: node_modules/electron/dist
-afterPack: scripts/strip-xattrs.cjs
+afterPack: scripts/clean-mac-app-before-signing.cjs
 directories:
   output: release
 files:
   - dist/**/*
-  - dist-electron/**/*
+  - dist-desktop/**/*
   - package.json
 mac:
   icon: build/icon.icns

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatBasisPoints, formatKg, formatMeters, formatRs } from './format';
+import { formatBasisPoints, formatKg, formatMeters, formatRs } from '../src/lib/format';
 
 describe('Integer-safe factory formatters', () => {
   it('formats paisa cleanly into Rs with zero floats', () => {

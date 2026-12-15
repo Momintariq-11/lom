@@ -1,0 +1,9 @@
+{
+  "name": "LOM Textile Factory",
+  "short_name": "LOM",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#D5D8DD",
+  "theme_color": "#D5D8DD",
+  "icons": [{ "src": "brand/lom-icon.png", "sizes": "1024x1024", "type": "image/png" }]
+}

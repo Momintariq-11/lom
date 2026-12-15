@@ -3,19 +3,20 @@ import { Globe, LogOut, ShieldCheck, X } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { NAV_ITEMS, canAccessPage, type PageId } from '../../config/navigation';
 import { useI18n, type LangCode } from '../../i18n';
+import { useFactoryStore } from '../../lib/factoryStore';
 import { FADE_QUICK, SPRING_FAST } from '../../lib/motion';
+import { useUpdateReady } from '../../lib/useUpdateReady';
 import { GlassSurface } from '../ui/GlassSurface';
 import { SquircleButton } from '../ui/SquircleButton';
 import { CommandModal } from './CommandModal';
 import { MobileBar } from './MobileBar';
-import { Sidebar, type PreviewUser } from './Sidebar';
+import { Sidebar, type SignedInUser } from './Sidebar';
 import { TopBar } from './TopBar';
 
 interface AppShellProps {
   activePage: PageId;
   onSelectPage: (page: PageId) => void;
-  user: PreviewUser;
-  onSwitchPreviewRole: (role: 'admin' | 'employee') => void;
+  user: SignedInUser;
   onSignOut: () => void;
   onPersistLanguage: (lang: LangCode) => void;
   heroFlightActive: boolean;
@@ -26,13 +27,15 @@ export function AppShell({
   activePage,
   onSelectPage,
   user,
-  onSwitchPreviewRole,
   onSignOut,
   onPersistLanguage,
   heroFlightActive,
   children,
 }: AppShellProps) {
   const { t, lang, setLang } = useI18n();
+  const { state } = useFactoryStore();
+  const updateReady = useUpdateReady();
+  const faultyRolls = state.rolls.filter((r) => r.repeatFault);
   const reduced = useReducedMotion();
   const [searchOpen, setSearchOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
@@ -113,7 +116,7 @@ export function AppShell({
         onQuickAdd={() => onSelectPage('purchases')}
         onOpenAccount={() => setAccountOpen(true)}
         onOpenAlerts={() => setAlertsOpen((v) => !v)}
-        alertCount={3}
+        alertCount={faultyRolls.length}
         user={user}
         heroFlightActive={heroFlightActive}
       />
@@ -133,8 +136,8 @@ export function AppShell({
           role={user.role}
           roleLabel={user.role === 'admin' ? t('roleAdmin') : t('roleEmployee')}
           isOffline={isOffline}
-          alertCount={3}
-          onTogglePreviewRole={() => onSwitchPreviewRole(user.role === 'admin' ? 'employee' : 'admin')}
+          alertCount={faultyRolls.length}
+          updateReady={updateReady}
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
           onOpenAlerts={() => setAlertsOpen((v) => !v)}
           onNewSale={() => onSelectPage('sales')}
@@ -154,7 +157,11 @@ export function AppShell({
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px' }}>
                   <span className="sq-4" style={{ width: '8px', height: '8px', background: 'var(--accent-orange)' }} />
                   <strong>{t('repeatFaultAlertBadge')}:</strong>
-                  <span>Bismillah Dyeing — LOT-040 shade variation (repeat #2)</span>
+                  <bdi>
+                    {faultyRolls
+                      .map((r) => `${r.rollCode} (${state.lots.find((l) => l.id === r.lotId)?.lotCode ?? ''})`)
+                      .join(', ') || t('alertsNone')}
+                  </bdi>
                 </div>
                 <button
                   type="button"
@@ -253,7 +260,7 @@ export function AppShell({
         ) : null}
       </AnimatePresence>
 
-      {/* My Account Settings Modal (Account language persisted per user + Role preview) */}
+      {/* My Account Settings Modal (Account language persisted per user) */}
       <AnimatePresence>
         {accountOpen ? (
           <motion.div
@@ -349,34 +356,6 @@ export function AppShell({
                         اردو (RTL)
                       </SquircleButton>
                     </div>
-                  </div>
-
-                  {/* Phase 1 role preview switcher */}
-                  <div style={{ borderTop: '1px solid var(--border-default)', paddingTop: '12px', display: 'flex', gap: '8px' }}>
-                    <SquircleButton
-                      variant={user.role === 'admin' ? 'primary' : 'glass'}
-                      size="sm"
-                      radius={8}
-                      onClick={() => {
-                        onSwitchPreviewRole('admin');
-                        setAccountOpen(false);
-                      }}
-                      style={{ flex: 1 }}
-                    >
-                      {t('switchPreviewAdmin')}
-                    </SquircleButton>
-                    <SquircleButton
-                      variant={user.role === 'employee' ? 'primary' : 'glass'}
-                      size="sm"
-                      radius={8}
-                      onClick={() => {
-                        onSwitchPreviewRole('employee');
-                        setAccountOpen(false);
-                      }}
-                      style={{ flex: 1 }}
-                    >
-                      {t('switchPreviewStaff')}
-                    </SquircleButton>
                   </div>
 
                   <SquircleButton

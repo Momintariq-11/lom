@@ -9,7 +9,7 @@ import {
   recordPressing,
   recordSale,
   type FactoryState,
-} from './factoryEngine';
+} from '../src/lib/factoryEngine';
 
 export function createSeededFactoryState(): FactoryState {
   const s = createEmptyFactoryState();

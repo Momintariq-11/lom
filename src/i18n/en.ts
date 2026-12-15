@@ -12,6 +12,8 @@ export const en = {
   myAccountBtn: 'My account',
   signOutBtn: 'Sign out',
   alertsTitle: 'Alerts',
+  alertsNone: 'No faults to report',
+  updateReady: 'Update',
   repeatFaultAlertBadge: 'Repeat fault alerts',
   menuBtn: 'Menu',
   workspaceCity: 'Faisalabad',
@@ -49,8 +51,6 @@ export const en = {
   roleEmployee: 'Staff',
   accountLanguageLabel: 'Account language',
   accountLanguageHint: 'Saved to your login profile across web and Mac.',
-  switchPreviewAdmin: 'Preview as Admin',
-  switchPreviewStaff: 'Preview as Cashier',
 
   // Login & Password Flow
   loginTitle: 'Sign in to LOM',
@@ -69,7 +69,8 @@ export const en = {
   passwordMismatchError: 'Passwords do not match or are under 8 characters.',
 
   // Dashboard (Overview Sample Page)
-  dashboardEyebrow: 'Friday, 11 Dec 2026 · Day Open',
+  dashboardDayOpen: '{date} · Day Open',
+  dashboardDayClosed: '{date} · Day Closed',
   dashboardGreeting: 'Factory floor,',
   todaySalesLabel: 'Today sales · Shop & Wholesale',
   openSaleAction: 'New sale',
@@ -206,7 +207,11 @@ export const en = {
   // Phase 2: Users, Permissions, Audit & Password Force-Change
   usersPageTitle: 'Users & Access Control',
   usersPageSub: 'View active users, manage per-screen rights, and inspect the audit trail',
-  usersManagedByDevNote: 'Users are added in the database by the developer',
+  addStaffTitle: 'Add a cashier',
+  addStaffBtn: 'Add cashier',
+  tempPasswordLabel: 'Temporary password',
+  tempPasswordHint: 'At least 8 characters. They choose their own when they first sign in.',
+  msgStaffAdded: '{name} can now sign in. They can sell; tick more below if needed.',
   staffActiveLabel: 'Account active',
   permView: 'View',
   permAdd: 'Add',
@@ -228,13 +233,14 @@ export const en = {
   auditActionEdited: 'Edited',
   auditActionCancelled: 'Cancelled',
   forcePassTitle: 'Change temporary password',
-  forcePassSub: 'Demo accounts require a new password before continuing.',
+  forcePassSub: 'Choose your own password before continuing.',
   updatePasswordBtn: 'Update password',
 
   // Shared page kit
   errGeneric: 'Something went wrong. Please try again.',
   errCancelBlocked: 'Cancel blocked',
   errSaveFailed: 'Save failed',
+  errStillSaving: 'Still saving the last entry. Please wait a moment.',
   addBtn: 'Add',
   clearBtn: 'Clear',
   savingBtn: 'Saving…',
@@ -434,8 +440,6 @@ export const en = {
   backupDownloadBtn: 'Download JSON backup',
   backupRestoreBtn: 'Restore JSON backup',
   msgBackupRestored: 'Backup restored successfully.',
-  demoResetBtn: 'Reset demo data',
-  msgDemoReset: 'Demo factory data reset.',
 
   // Users & access page
   usersActiveCount: '{active} / {total} active',

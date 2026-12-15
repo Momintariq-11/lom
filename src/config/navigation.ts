@@ -71,14 +71,14 @@ export const NAV_ITEMS: NavItemConfig[] = [
 export function canAccessPage(
   pageId: PageId,
   role: 'admin' | 'employee',
-  flags: { can_see_cost_profit: boolean; can_see_ledgers: boolean },
+  flags: { can_see_cost_profit: boolean; can_see_ledgers: boolean; pages?: PageId[] },
 ): boolean {
   if (pageId === 'login') return false;
   if ((pageId === 'users' || pageId === 'settings') && role !== 'admin') return false;
   if (pageId === 'costing' && role !== 'admin' && !flags.can_see_cost_profit) return false;
   if (pageId === 'ledgers' && role !== 'admin' && !flags.can_see_ledgers) return false;
   if (role === 'employee') {
-    return ['dashboard', 'production_board', 'stock', 'sales', 'parties'].includes(pageId);
+    return (flags.pages ?? ['dashboard', 'production_board', 'stock', 'sales', 'parties']).includes(pageId);
   }
   return true;
 }

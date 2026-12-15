@@ -5,13 +5,13 @@ import { NAV_ITEMS, canAccessPage, type PageId } from '../../config/navigation';
 import { useI18n } from '../../i18n';
 import { FADE_QUICK, SPRING_FAST } from '../../lib/motion';
 import { GlassSurface } from '../ui/GlassSurface';
-import type { PreviewUser } from './Sidebar';
+import type { SignedInUser } from './Sidebar';
 
 interface CommandModalProps {
   open: boolean;
   onClose: () => void;
   onSelectPage: (page: PageId) => void;
-  user: PreviewUser;
+  user: SignedInUser;
 }
 
 export function CommandModal({ open, onClose, onSelectPage, user }: CommandModalProps) {

@@ -3,7 +3,8 @@ import { Globe, KeyRound } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { useI18n } from '../i18n';
 import { FADE_QUICK, SPRING_LOGO_FLIGHT } from '../lib/motion';
-import { apiRequest, isApiConfigured, setStoredSessionToken, type ProfileRecord } from '../lib/api';
+import { passwordKey } from '../lib/passwordKey';
+import { apiRequest, type ProfileRecord } from '../lib/serverConnection';
 import { LomLogo } from '../components/brand/LomLogo';
 import { SolviqxCredit } from '../components/brand/SolviqxCredit';
 import { GlassSurface } from '../components/ui/GlassSurface';
@@ -12,15 +13,14 @@ import { SquircleButton } from '../components/ui/SquircleButton';
 interface LoginPageProps {
   isFlying: boolean;
   onSkipFlight: () => void;
-  onLoginSuccess: (role: 'admin' | 'employee', email: string) => void;
+  onLoginSuccess: (profile: ProfileRecord) => void;
 }
 
 export function LoginPage({ isFlying, onSkipFlight, onLoginSuccess }: LoginPageProps) {
   const { t, toggleLang } = useI18n();
   const reduced = useReducedMotion();
-  const apiLive = isApiConfigured();
-  const [email, setEmail] = useState(apiLive ? 'admin@lom.pk' : 'hamza.noor@lomtextile.pk');
-  const [password, setPassword] = useState(apiLive ? '' : '••••••••••••');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -32,25 +32,18 @@ export function LoginPage({ isFlying, onSkipFlight, onLoginSuccess }: LoginPageP
       return;
     }
 
-    if (apiLive) {
-      setSubmitting(true);
-      try {
-        const res = await apiRequest<{ token: string; user: ProfileRecord }>('/api/auth/login', {
-          method: 'POST',
-          body: JSON.stringify({ email: email.trim(), password }),
-        });
-        setStoredSessionToken(res.token);
-        setSubmitting(false);
-        onLoginSuccess(res.user.role === 'admin' ? 'admin' : 'employee', res.user.email);
-      } catch (err) {
-        setSubmitting(false);
-        setError(err instanceof Error ? err.message : t('invalidCredentialsError'));
-      }
-      return;
+    setSubmitting(true);
+    try {
+      const { user } = await apiRequest<{ user: ProfileRecord }>('/api/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ email: email.trim(), key: await passwordKey(email, password) }),
+      });
+      onLoginSuccess(user);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t('invalidCredentialsError'));
+    } finally {
+      setSubmitting(false);
     }
-
-    const isStaff = email.toLowerCase().includes('cashier') || email.toLowerCase().includes('bilal') || email.toLowerCase().includes('staff');
-    onLoginSuccess(isStaff ? 'employee' : 'admin', email.trim());
   };
 
   return (
@@ -181,6 +174,7 @@ export function LoginPage({ isFlying, onSkipFlight, onLoginSuccess }: LoginPageP
                   <input
                     id="lom-email"
                     type="email"
+                    autoComplete="username"
                     required
                     dir="ltr"
                     value={email}
@@ -215,6 +209,7 @@ export function LoginPage({ isFlying, onSkipFlight, onLoginSuccess }: LoginPageP
                   <input
                     id="lom-password"
                     type="password"
+                    autoComplete="current-password"
                     required
                     dir="ltr"
                     value={password}
@@ -246,33 +241,6 @@ export function LoginPage({ isFlying, onSkipFlight, onLoginSuccess }: LoginPageP
                   <span>{submitting ? '...' : t('signInBtn')}</span>
                 </SquircleButton>
               </form>
-
-              {!apiLive ? (
-                <>
-                  <div style={{ display: 'flex', gap: '8px', borderTop: '1px solid var(--border-default)', paddingTop: '12px' }}>
-                    <SquircleButton
-                      variant="green"
-                      size="sm"
-                      radius={12}
-                      data-testid="preview-admin-btn"
-                      onClick={() => onLoginSuccess('admin', 'hamza.noor@lomtextile.pk')}
-                      style={{ flex: 1 }}
-                    >
-                      {t('switchPreviewAdmin')}
-                    </SquircleButton>
-                    <SquircleButton
-                      variant="glass"
-                      size="sm"
-                      radius={12}
-                      data-testid="preview-staff-btn"
-                      onClick={() => onLoginSuccess('employee', 'bilal.cashier@lomtextile.pk')}
-                      style={{ flex: 1 }}
-                    >
-                      {t('switchPreviewStaff')}
-                    </SquircleButton>
-                  </div>
-                </>
-              ) : null}
 
               <div style={{ display: 'flex', justifyContent: 'center', paddingTop: '4px' }}>
                 <span className="lom-brand-plate">

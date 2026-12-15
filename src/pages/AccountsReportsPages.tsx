@@ -1,6 +1,6 @@
 import { Check, Download, Lock, Printer, Receipt } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
-import type { PreviewUser } from '../components/layout/Sidebar';
+import type { SignedInUser } from '../components/layout/Sidebar';
 import { PrintableDocumentModal, type PrintableDocumentData } from '../components/print/PrintableDocumentModal';
 import { AnimatedNumber } from '../components/ui/AnimatedNumber';
 import {
@@ -29,7 +29,7 @@ import { formatMeters, formatRs } from '../lib/format';
 import { paisaToInput, tidyNumberInput, useAutoField, wholesaleBp } from '../lib/smartDefaults';
 import { applyTheme, getStoredTheme, type Theme } from '../lib/theme';
 
-export function LedgersPage({ user }: { user: PreviewUser }) {
+export function LedgersPage({ user }: { user: SignedInUser }) {
   const { t } = useI18n();
   const { state, mutate, actions } = useFactoryStore();
   const [accountKey, setAccountKey] = useState<string>('cash');
@@ -81,12 +81,12 @@ export function LedgersPage({ user }: { user: PreviewUser }) {
           ? t('navExpenses')
           : (state.parties.find((p) => `party:${p.id}` === accountKey)?.name ?? accountKey);
 
-  const handlePayment = (e: FormEvent) => {
+  const handlePayment = async (e: FormEvent) => {
     e.preventDefault();
     setMsg(null);
     try {
       let serial = '';
-      mutate((draft) => {
+      await mutate((draft) => {
         serial = actions.recordPaymentOrExpense(draft, {
           actorName: user.full_name,
           role: user.role,
@@ -111,11 +111,11 @@ export function LedgersPage({ user }: { user: PreviewUser }) {
     }
   };
 
-  const handleCloseDay = () => {
+  const handleCloseDay = async () => {
     setMsg(null);
     const today = new Date().toISOString().slice(0, 10);
     try {
-      mutate((draft) => {
+      await mutate((draft) => {
         actions.closeBusinessDay(draft, { date: today, closedBy: user.full_name });
       });
       setMsg({ tone: 'ok', text: t('msgDayClosed', { date: today }) });
@@ -195,7 +195,7 @@ export function LedgersPage({ user }: { user: PreviewUser }) {
         <h2 className="font-display lom-h2 lom-span-all" style={{ margin: 0 }}>{t('khataFormTitle')}</h2>
         <FormHint text={t('khataAutoHint')} />
         <Field label={t('fieldParty')} auto={party.isAuto}>
-          <select value={partyId} onChange={(e) => { party.set(e.target.value); amount.reset(); directionField.reset(); }} className="lom-input sq-12">
+          <select required value={partyId} onChange={(e) => { party.set(e.target.value); amount.reset(); directionField.reset(); }} className="lom-input sq-12">
             {state.parties.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         </Field>
@@ -366,7 +366,7 @@ export function LedgersPage({ user }: { user: PreviewUser }) {
   );
 }
 
-export function ExpensesPage({ user }: { user: PreviewUser }) {
+export function ExpensesPage({ user }: { user: SignedInUser }) {
   const { t } = useI18n();
   const { state, mutate, actions } = useFactoryStore();
   const [category, setCategory] = useState('Electricity');
@@ -388,12 +388,12 @@ export function ExpensesPage({ user }: { user: PreviewUser }) {
     'Bills & Utilities',
   ];
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setMsg(null);
     try {
       let serial = '';
-      mutate((draft) => {
+      await mutate((draft) => {
         serial = actions.recordPaymentOrExpense(draft, {
           actorName: user.full_name,
           role: user.role,
@@ -858,17 +858,22 @@ export function SettingsPage() {
   const [wholesalePct, setWholesalePct] = useState(String(wholesaleBp(state) / 100));
   const [msg, setMsg] = useState<BannerMsg>(null);
 
-  const handleSave = (e: FormEvent) => {
+  const handleSave = async (e: FormEvent) => {
     e.preventDefault();
-    mutate((draft) => {
-      draft.companyName = name;
-      draft.companyPhone = phone;
-      draft.companyAddress = address;
-      // Settings is an Admin-only screen, so only the owner can change the wholesale discount
-      const pct = Number(wholesalePct);
-      if (Number.isFinite(pct) && pct >= 0 && pct <= 50) draft.wholesaleDiscountBp = Math.round(pct * 100);
-    });
-    setMsg({ tone: 'ok', text: t('msgSettingsSaved') });
+    setMsg(null);
+    try {
+      await mutate((draft) => {
+        draft.companyName = name;
+        draft.companyPhone = phone;
+        draft.companyAddress = address;
+        // Settings is an Admin-only screen, so only the owner can change the wholesale discount
+        const pct = Number(wholesalePct);
+        if (Number.isFinite(pct) && pct >= 0 && pct <= 50) draft.wholesaleDiscountBp = Math.round(pct * 100);
+      });
+      setMsg({ tone: 'ok', text: t('msgSettingsSaved') });
+    } catch (err) {
+      setMsg({ tone: 'err', text: err instanceof Error ? err.message : t('errGeneric') });
+    }
   };
 
   const chooseTheme = (next: Theme) => {

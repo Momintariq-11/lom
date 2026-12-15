@@ -19,6 +19,8 @@ export const ur: Record<TranslationKey, string> = {
   myAccountBtn: 'میرا اکاؤنٹ',
   signOutBtn: 'لاگ آؤٹ',
   alertsTitle: 'الارٹس',
+  alertsNone: 'کوئی خرابی نہیں',
+  updateReady: 'اپڈیٹ',
   repeatFaultAlertBadge: 'بار بار نقص کے الرٹس',
   menuBtn: 'مینو',
   workspaceCity: 'فیصل آباد',
@@ -56,8 +58,6 @@ export const ur: Record<TranslationKey, string> = {
   roleEmployee: 'اسٹاف',
   accountLanguageLabel: 'اکاؤنٹ کی زبان',
   accountLanguageHint: 'یہ انتخاب آپ کے اکاؤنٹ پر ویب اور میک دونوں میں محفوظ رہتا ہے۔',
-  switchPreviewAdmin: 'ایڈمن پری ویو',
-  switchPreviewStaff: 'کیشیئر پری ویو',
 
   // Login & Password Flow
   loginTitle: 'LOM میں لاگ اِن کریں',
@@ -76,7 +76,8 @@ export const ur: Record<TranslationKey, string> = {
   passwordMismatchError: 'پاس ورڈ ایک جیسے نہیں ہیں یا 8 حروف سے کم ہیں۔',
 
   // Dashboard
-  dashboardEyebrow: 'جمعہ، 11 دسمبر 2026 · دن کھلا ہے',
+  dashboardDayOpen: '{date} · دن کھلا ہے',
+  dashboardDayClosed: '{date} · دن بند ہے',
   dashboardGreeting: 'فیکٹری کی صورتحال،',
   todaySalesLabel: 'آج کی سیل · دکان اور ہول سیل',
   openSaleAction: 'نئی سیل',
@@ -213,7 +214,11 @@ export const ur: Record<TranslationKey, string> = {
   // Phase 2: Users, Permissions, Audit & Password Force-Change
   usersPageTitle: 'اسٹاف اور اجازتیں',
   usersPageSub: 'موجودہ صارفین دیکھیں، ہر اسکرین کے حقوق طے کریں اور آڈٹ لاگ چیک کریں',
-  usersManagedByDevNote: 'نئے صارفین صرف ڈویلپر کی جانب سے ڈیٹا بیس میں شامل کیے جاتے ہیں',
+  addStaffTitle: 'نیا کیشیئر شامل کریں',
+  addStaffBtn: 'کیشیئر شامل کریں',
+  tempPasswordLabel: 'عارضی پاس ورڈ',
+  tempPasswordHint: 'کم از کم 8 حروف۔ پہلی بار لاگ اِن پر وہ اپنا پاس ورڈ خود رکھیں گے۔',
+  msgStaffAdded: '{name} اب لاگ اِن کر سکتے ہیں۔ وہ فروخت کر سکتے ہیں؛ مزید اجازت نیچے سے دیں۔',
   staffActiveLabel: 'اکاؤنٹ فعال ہے',
   permView: 'دیکھیں',
   permAdd: 'اندراج',
@@ -242,6 +247,7 @@ export const ur: Record<TranslationKey, string> = {
   errGeneric: 'کچھ غلط ہو گیا۔ دوبارہ کوشش کریں۔',
   errCancelBlocked: 'منسوخی روک دی گئی',
   errSaveFailed: 'محفوظ نہیں ہو سکا',
+  errStillSaving: 'پچھلا اندراج ابھی محفوظ ہو رہا ہے۔ ذرا انتظار کریں۔',
   addBtn: 'شامل کریں',
   clearBtn: 'صاف کریں',
   savingBtn: 'محفوظ ہو رہا ہے…',
@@ -441,8 +447,6 @@ export const ur: Record<TranslationKey, string> = {
   backupDownloadBtn: 'JSON بیک اپ ڈاؤن لوڈ',
   backupRestoreBtn: 'JSON بیک اپ بحال کریں',
   msgBackupRestored: 'بیک اپ کامیابی سے بحال ہو گیا۔',
-  demoResetBtn: 'ڈیمو ڈیٹا ری سیٹ',
-  msgDemoReset: 'ڈیمو فیکٹری ڈیٹا ری سیٹ ہو گیا۔',
 
   // Users & access page
   usersActiveCount: '{active} / {total} فعال',

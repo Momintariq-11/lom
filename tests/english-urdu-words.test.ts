@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { en } from './en';
-import { interpolate, isolateForRtl } from './index';
-import { ur } from './ur';
+import { en } from '../src/i18n/en';
+import { interpolate, isolateForRtl } from '../src/i18n';
+import { ur } from '../src/i18n/ur';
 
 describe('LOM English & Urdu translation parity', () => {
   const enKeys = Object.keys(en).sort();

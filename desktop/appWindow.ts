@@ -17,7 +17,7 @@ function createWindow() {
     visualEffectState: isMac ? 'active' : undefined,
     transparent: isMac,
     webPreferences: {
-      preload: path.join(__dirname, 'preload.js'),
+      preload: path.join(__dirname, 'tellAppWhichComputer.js'),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,

@@ -1,7 +1,7 @@
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { AlertTriangle, ArrowRight, Check, Layers, Package, Printer, Scissors, Sparkles } from 'lucide-react';
 import { useState, type CSSProperties, type FormEvent } from 'react';
-import type { PreviewUser } from '../components/layout/Sidebar';
+import type { SignedInUser } from '../components/layout/Sidebar';
 import { PrintableDocumentModal, type PrintableDocumentData } from '../components/print/PrintableDocumentModal';
 import { Banner, Card, DataTable, Field, FormHint, Num, Page, PageHeader, Row, SaveBar, type BannerMsg } from '../components/ui/PageKit';
 import { LotColorFields, LotSwatch, useLotColor } from '../components/ui/LotColor';
@@ -15,7 +15,7 @@ import { SPRING_FAST } from '../lib/motion';
 import { lastClothPurchase, lastDyeingChallan, nextLotCode, suitsThatFit, toInt, useAutoField } from '../lib/smartDefaults';
 
 
-export function ProductionBoardPage({ user }: { user: PreviewUser }) {
+export function ProductionBoardPage({ user }: { user: SignedInUser }) {
   const { t } = useI18n();
   const { state } = useFactoryStore();
   const reduced = useReducedMotion();
@@ -97,7 +97,7 @@ export function ProductionBoardPage({ user }: { user: PreviewUser }) {
   );
 }
 
-export function KnittingPage({ user }: { user: PreviewUser }) {
+export function KnittingPage({ user }: { user: SignedInUser }) {
   const { t } = useI18n();
   const { state, mutate, actions } = useFactoryStore();
   const suppliers = state.parties.filter((p) => p.partyType === 'supplier');
@@ -113,12 +113,12 @@ export function KnittingPage({ user }: { user: PreviewUser }) {
   // Same integer formula as the engine: grams x paisa-per-kg / 1000
   const yarnTotalPaisa = Math.round((toInt(kg, 1000) * toInt(rateRs, 100)) / 1000);
 
-  const handleBuyYarn = (e: FormEvent) => {
+  const handleBuyYarn = async (e: FormEvent) => {
     e.preventDefault();
     setMsg(null);
     try {
       let serial = '';
-      mutate((draft) => {
+      await mutate((draft) => {
         const res = actions.purchaseClothOrYarn(draft, {
           actorName: user.full_name,
           role: user.role,
@@ -156,7 +156,7 @@ export function KnittingPage({ user }: { user: PreviewUser }) {
           <input value={fabricName} onChange={(e) => setFabricName(e.target.value)} required className="lom-input sq-12" />
         </Field>
         <Field label={t('fieldParty')} auto={supplier.isAuto}>
-          <select value={supplier.value} onChange={(e) => supplier.set(e.target.value)} className="lom-input sq-12">
+          <select required value={supplier.value} onChange={(e) => supplier.set(e.target.value)} className="lom-input sq-12">
             {suppliers.map((p) => (
               <option key={p.id} value={p.id}>{p.name}</option>
             ))}
@@ -195,7 +195,7 @@ export function KnittingPage({ user }: { user: PreviewUser }) {
   );
 }
 
-export function DyeingPage({ user }: { user: PreviewUser }) {
+export function DyeingPage({ user }: { user: SignedInUser }) {
   const { t } = useI18n();
   const { state, mutate, actions } = useFactoryStore();
 
@@ -220,12 +220,12 @@ export function DyeingPage({ user }: { user: PreviewUser }) {
   const [msg, setMsg] = useState<BannerMsg>(null);
   const [printDoc, setPrintDoc] = useState<PrintableDocumentData | null>(null);
 
-  const handleIssue = (e: FormEvent) => {
+  const handleIssue = async (e: FormEvent) => {
     e.preventDefault();
     setMsg(null);
     try {
       let serial = '';
-      mutate((draft) => {
+      await mutate((draft) => {
         const res = actions.issueToDyeing(draft, {
           actorName: user.full_name,
           role: user.role,
@@ -246,12 +246,12 @@ export function DyeingPage({ user }: { user: PreviewUser }) {
     }
   };
 
-  const handleReceive = (e: FormEvent) => {
+  const handleReceive = async (e: FormEvent) => {
     e.preventDefault();
     setMsg(null);
     try {
       let serial = '';
-      mutate((draft) => {
+      await mutate((draft) => {
         const res = actions.receiveFromDyeing(draft, {
           actorName: user.full_name,
           role: user.role,
@@ -282,14 +282,14 @@ export function DyeingPage({ user }: { user: PreviewUser }) {
           <h2 className="font-display lom-h2" style={{ margin: 0 }}>{t('dyeingSendTitle')}</h2>
           <FormHint />
           <Field label={t('fieldRoll')} auto={roll.isAuto}>
-            <select value={roll.value} onChange={(e) => { roll.set(e.target.value); sendMeters.reset(); }} className="lom-input sq-12">
+            <select required value={roll.value} onChange={(e) => { roll.set(e.target.value); sendMeters.reset(); }} className="lom-input sq-12">
               {availableRolls.map((r) => (
                 <option key={r.id} value={r.id}>{r.rollCode} ({formatMeters(r.metersCm)})</option>
               ))}
             </select>
           </Field>
           <Field label={t('fieldDyer')} auto={dyer.isAuto}>
-            <select value={dyer.value} onChange={(e) => dyer.set(e.target.value)} className="lom-input sq-12">
+            <select required value={dyer.value} onChange={(e) => dyer.set(e.target.value)} className="lom-input sq-12">
               {dyers.map((d) => (
                 <option key={d.id} value={d.id}>{d.name}</option>
               ))}
@@ -321,7 +321,7 @@ export function DyeingPage({ user }: { user: PreviewUser }) {
         <Card onSubmit={handleReceive} className="lom-stack">
           <h2 className="font-display lom-h2" style={{ margin: 0 }}>{t('dyeingReceiveTitle')}</h2>
           <Field label={t('fieldChallan')} auto={challan.isAuto}>
-            <select value={challan.value} onChange={(e) => { challan.set(e.target.value); rcvMeters.reset(); }} className="lom-input sq-12">
+            <select required value={challan.value} onChange={(e) => { challan.set(e.target.value); rcvMeters.reset(); }} className="lom-input sq-12">
               {openChallans.map((c) => {
                 const pending = c.sentQty - c.receivedQty;
                 return <option key={c.id} value={c.id}>{c.issSerial} · {t('pendingQty', { qty: formatMeters(pending) })}</option>;
@@ -410,7 +410,7 @@ export function DyeingPage({ user }: { user: PreviewUser }) {
   );
 }
 
-export function PressingPage({ user }: { user: PreviewUser }) {
+export function PressingPage({ user }: { user: SignedInUser }) {
   const { t } = useI18n();
   const { state, mutate, actions } = useFactoryStore();
   const candidates = state.rolls.filter((r) => (r.stage === 'received_dyeing' || r.stage === 'grey_cloth') && r.metersCm > 0);
@@ -425,12 +425,12 @@ export function PressingPage({ user }: { user: PreviewUser }) {
   const barhotiPreview = Number(outputM || 0) - Number(inputM.value || 0);
   const barhotiPct = Number(inputM.value) > 0 ? ((barhotiPreview / Number(inputM.value)) * 100).toFixed(2) : '0.00';
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setMsg(null);
     try {
       let info = '';
-      mutate((draft) => {
+      await mutate((draft) => {
         const res = actions.recordPressing(draft, {
           actorName: user.full_name,
           role: user.role,
@@ -464,7 +464,7 @@ export function PressingPage({ user }: { user: PreviewUser }) {
       <Card onSubmit={handleSubmit} className="lom-form-grid">
         <FormHint />
         <Field label={t('fieldRoll')} auto={roll.isAuto}>
-          <select value={roll.value} onChange={(e) => { roll.set(e.target.value); inputM.reset(); }} className="lom-input sq-12">
+          <select required value={roll.value} onChange={(e) => { roll.set(e.target.value); inputM.reset(); }} className="lom-input sq-12">
             {candidates.map((r) => (
               <option key={r.id} value={r.id}>{r.rollCode} ({formatMeters(r.metersCm)})</option>
             ))}
@@ -499,7 +499,7 @@ export function PressingPage({ user }: { user: PreviewUser }) {
   );
 }
 
-export function CuttingStitchingPage({ user }: { user: PreviewUser }) {
+export function CuttingStitchingPage({ user }: { user: SignedInUser }) {
   const { t } = useI18n();
   const { state, mutate, actions } = useFactoryStore();
   const pressedRolls = state.rolls.filter((r) => (r.stage === 'pressing' || r.stage === 'received_dyeing' || r.stage === 'grey_cloth') && r.metersCm > 0);
@@ -517,12 +517,12 @@ export function CuttingStitchingPage({ user }: { user: PreviewUser }) {
 
   const leftoverM = Math.max(0, Number(cutMeters || 0) - Number(suitsCount || 0) * Number(metersPerSuit || 0));
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setMsg(null);
     try {
       let info = '';
-      mutate((draft) => {
+      await mutate((draft) => {
         const res = actions.recordCuttingAndStitching(draft, {
           actorName: user.full_name,
           role: user.role,
@@ -553,7 +553,7 @@ export function CuttingStitchingPage({ user }: { user: PreviewUser }) {
       <Card onSubmit={handleSubmit} className="lom-form-grid">
         <FormHint />
         <Field label={t('fieldPressedRoll')} auto={roll.isAuto}>
-          <select value={roll.value} onChange={(e) => { roll.set(e.target.value); cutMetersField.reset(); suitsField.reset(); }} className="lom-input sq-12">
+          <select required value={roll.value} onChange={(e) => { roll.set(e.target.value); cutMetersField.reset(); suitsField.reset(); }} className="lom-input sq-12">
             {pressedRolls.map((r) => (
               <option key={r.id} value={r.id}>{r.rollCode} ({formatMeters(r.metersCm)})</option>
             ))}
@@ -588,7 +588,7 @@ export function CuttingStitchingPage({ user }: { user: PreviewUser }) {
   );
 }
 
-export function PackagingPage({ user }: { user: PreviewUser }) {
+export function PackagingPage({ user }: { user: SignedInUser }) {
   const { t } = useI18n();
   const { state, mutate, actions } = useFactoryStore();
   const suitRolls = state.rolls.filter((r) => r.suitsCount > 0 && r.stage === 'cutting');
@@ -605,24 +605,29 @@ export function PackagingPage({ user }: { user: PreviewUser }) {
     setSelectedMats((prev) => (prev.includes(m) ? prev.filter((x) => x !== m) : [...prev, m]));
   };
 
-  const handleAddCustomMat = () => {
+  const handleAddCustomMat = async () => {
     const trimmed = newMat.trim();
     if (!trimmed) return;
-    mutate((draft) => {
-      if (!draft.packagingMaterials.includes(trimmed)) {
-        draft.packagingMaterials.push(trimmed);
-      }
-    });
-    setSelectedMats((prev) => (prev.includes(trimmed) ? prev : [...prev, trimmed]));
-    setNewMat('');
+    setMsg(null);
+    try {
+      await mutate((draft) => {
+        if (!draft.packagingMaterials.includes(trimmed)) {
+          draft.packagingMaterials.push(trimmed);
+        }
+      });
+      setSelectedMats((prev) => (prev.includes(trimmed) ? prev : [...prev, trimmed]));
+      setNewMat('');
+    } catch (err) {
+      setMsg({ tone: 'err', text: err instanceof Error ? err.message : t('errGeneric') });
+    }
   };
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setMsg(null);
     try {
       let info = '';
-      mutate((draft) => {
+      await mutate((draft) => {
         const res = actions.recordPackaging(draft, {
           actorName: user.full_name,
           role: user.role,
@@ -680,7 +685,7 @@ export function PackagingPage({ user }: { user: PreviewUser }) {
         <div className="lom-form-grid">
           <FormHint />
           <Field label={t('fieldRoll')} auto={roll.isAuto}>
-            <select value={roll.value} onChange={(e) => { roll.set(e.target.value); suitsField.reset(); }} className="lom-input sq-12">
+            <select required value={roll.value} onChange={(e) => { roll.set(e.target.value); suitsField.reset(); }} className="lom-input sq-12">
               {suitRolls.map((r) => (
                 <option key={r.id} value={r.id}>{r.rollCode} ({t('unitSuits', { n: r.suitsCount })})</option>
               ))}
@@ -707,7 +712,7 @@ export function PackagingPage({ user }: { user: PreviewUser }) {
   );
 }
 
-export function StockPage({ user }: { user: PreviewUser }) {
+export function StockPage({ user }: { user: SignedInUser }) {
   const { t } = useI18n();
   const { state } = useFactoryStore();
   const canSeeCost = user.role === 'admin' || user.flags.can_see_cost_profit;

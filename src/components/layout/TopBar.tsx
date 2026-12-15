@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Bell, Globe, Menu, Plus, RefreshCw, ShieldCheck, WifiOff } from 'lucide-react';
+import { Bell, Globe, Menu, Plus, RefreshCw, ShieldCheck, WifiOff } from 'lucide-react';
 import { useI18n } from '../../i18n';
 
 interface TopBarProps {
@@ -8,7 +8,7 @@ interface TopBarProps {
   roleLabel: string;
   isOffline: boolean;
   alertCount: number;
-  onTogglePreviewRole: () => void;
+  updateReady: boolean;
   onOpenMobileMenu: () => void;
   onOpenAlerts: () => void;
   onNewSale: () => void;
@@ -21,7 +21,7 @@ export function TopBar({
   roleLabel,
   isOffline,
   alertCount,
-  onTogglePreviewRole,
+  updateReady,
   onOpenMobileMenu,
   onOpenAlerts,
   onNewSale,
@@ -42,22 +42,18 @@ export function TopBar({
             <span>{companyName}</span>
             <span style={{ color: 'var(--text-muted)', fontWeight: 500 }}>· {companyCity}</span>
           </span>
-          <button
-            type="button"
-            onClick={onTogglePreviewRole}
-            data-testid="topbar-role-toggle"
-            title="Switch Admin / Staff preview"
+          <span
             className="lom-capsule-btn"
             style={{
               background: role === 'admin' ? 'var(--status-success-bg)' : 'var(--status-info-bg)',
               color: role === 'admin' ? 'var(--status-success)' : 'var(--status-info)',
               fontWeight: 700,
+              cursor: 'default',
             }}
           >
             <ShieldCheck size={16} />
             <span>{roleLabel}</span>
-            <ArrowLeftRight size={14} />
-          </button>
+          </span>
         </div>
       </div>
 
@@ -83,9 +79,10 @@ export function TopBar({
             aria-label="Refresh"
             title="Refresh / Check for updates"
             className="lom-capsule-btn"
-            style={{ padding: '0 10px' }}
+            style={{ padding: '0 10px', ...(updateReady ? { background: 'var(--status-warn-bg)', color: 'var(--status-warn)' } : {}) }}
           >
             <RefreshCw size={15} />
+            {updateReady ? <span>{t('updateReady')}</span> : null}
           </button>
           <button type="button" onClick={onOpenAlerts} aria-label={t('alertsTitle')} className="lom-capsule-btn" style={{ padding: '0 12px' }}>
             <Bell size={17} />

@@ -13,7 +13,7 @@ import {
   recordPressing,
   recordSale,
   verifyLedgerBalances,
-} from './factoryEngine';
+} from '../src/lib/factoryEngine';
 
 describe('LOM Factory Engine — Section 3 Costing & Accounting Invariants', () => {
   it('passes the exact Section 3 end-to-end costing & profit test', () => {

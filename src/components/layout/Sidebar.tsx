@@ -11,7 +11,7 @@ import { SolviqxCredit } from '../brand/SolviqxCredit';
 import { GlassSurface } from '../ui/GlassSurface';
 import { SquircleButton } from '../ui/SquircleButton';
 
-export interface PreviewUser {
+export interface SignedInUser {
   id: string;
   full_name: string;
   email: string;
@@ -22,6 +22,8 @@ export interface PreviewUser {
     can_give_discount: boolean;
     can_see_ledgers: boolean;
     can_give_wholesale: boolean;
+    /** Screens the Admin ticked for this person. */
+    pages?: PageId[];
   };
 }
 
@@ -33,7 +35,7 @@ interface SidebarProps {
   onOpenAccount: () => void;
   onOpenAlerts: () => void;
   alertCount: number;
-  user: PreviewUser;
+  user: SignedInUser;
   heroFlightActive: boolean;
 }
 

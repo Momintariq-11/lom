@@ -1,14 +1,13 @@
 import { LayoutGroup, useReducedMotion } from 'framer-motion';
-import { Suspense, lazy, useCallback, useEffect, useRef, useState, type ComponentType } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { ForcePasswordModal } from './components/auth/ForcePasswordModal';
 import { AppShell } from './components/layout/AppShell';
-import type { PreviewUser } from './components/layout/Sidebar';
+import type { SignedInUser } from './components/layout/Sidebar';
 import { PageSkeletonFor } from './components/ui/Skeletons';
 import { canAccessPage, type PageId } from './config/navigation';
 import { useI18n, type LangCode } from './i18n';
-import { apiRequest, isApiConfigured, setStoredSessionToken, type ProfileRecord } from './lib/api';
-import { FactoryStoreProvider } from './lib/factoryStore';
-import { loadPreviewPermissions } from './lib/previewPermissions';
+import { ApiError, apiRequest, type ProfileRecord } from './lib/serverConnection';
+import { FactoryStoreProvider, useFactoryStore } from './lib/factoryStore';
 import { LoginPage } from './pages/LoginPage';
 
 // Each page module is its own chunk; all are prefetched right after mount so navigation never waits.
@@ -42,53 +41,35 @@ const ReportsPage = lazyPage(PAGE_LOADERS.accounts, 'ReportsPage');
 const SettingsPage = lazyPage(PAGE_LOADERS.accounts, 'SettingsPage');
 const UsersAccessPage = lazyPage(PAGE_LOADERS.users, 'UsersAccessPage');
 
-const PREVIEW_USERS: Record<'admin' | 'employee', PreviewUser> = {
-  admin: {
-    id: 'usr-admin-1',
-    full_name: 'Hamza Noor',
-    email: 'hamza.noor@lomtextile.pk',
-    role: 'admin',
-    preferred_lang: 'en',
-    flags: {
-      can_see_cost_profit: true,
-      can_give_discount: true,
-      can_see_ledgers: true,
-      can_give_wholesale: true,
-    },
-  },
-  employee: {
-    id: 'usr-emp-1',
-    full_name: 'Bilal Tariq',
-    email: 'bilal.cashier@lomtextile.pk',
-    role: 'employee',
-    preferred_lang: 'ur',
-    flags: {
-      can_see_cost_profit: false,
-      can_give_discount: false,
-      can_see_ledgers: false,
-      can_give_wholesale: false,
-    },
-  },
-};
-
-/** Preview user with the Admin's saved ticks from Users & access applied (admins always keep full rights). */
-function previewUser(role: 'admin' | 'employee'): PreviewUser {
-  const base = PREVIEW_USERS[role];
-  if (role === 'admin') return base;
-  const saved = loadPreviewPermissions(base.id);
+/** Signed-in person as stored in the database. */
+function signedInUser(prof: ProfileRecord): SignedInUser {
+  const isAdmin = prof.role === 'admin';
   return {
-    ...base,
+    id: prof.id,
+    full_name: prof.full_name,
+    email: prof.email,
+    role: prof.role,
+    preferred_lang: prof.preferred_language,
     flags: {
-      can_see_cost_profit: saved.can_see_cost_profit ?? base.flags.can_see_cost_profit,
-      can_give_discount: saved.can_give_discounts ?? base.flags.can_give_discount,
-      can_see_ledgers: saved.can_see_ledgers ?? base.flags.can_see_ledgers,
-      can_give_wholesale: saved.can_give_wholesale ?? base.flags.can_give_wholesale,
+      can_see_cost_profit: isAdmin || prof.can_see_cost_profit,
+      can_give_discount: isAdmin || prof.can_give_discounts,
+      can_see_ledgers: isAdmin || prof.can_see_ledgers,
+      can_give_wholesale: isAdmin || prof.can_give_wholesale,
+      pages: (prof.permissions ?? []).filter((p) => p.can_view).map((p) => p.page_key),
     },
   };
 }
 
-const SESSION_ROLE_KEY = 'lom_phase1_preview_role';
-const ACCOUNT_LANG_KEY = 'lom_phase1_account_lang_';
+/** Holds the page back until the shared data has arrived, so nobody works on an empty screen. */
+function WhenLoaded({ page, children }: { page: PageId; children: ReactNode }) {
+  const { ready, loadError } = useFactoryStore();
+  if (ready) return children;
+  return loadError ? (
+    <div role="alert" className="sq-12 lom-banner lom-banner-err">{loadError}</div>
+  ) : (
+    <PageSkeletonFor page={page} delayMs={250} />
+  );
+}
 
 type FlightPhase = 'login' | 'fading' | 'flying' | 'ready';
 
@@ -96,16 +77,10 @@ export function App() {
   const { setLang } = useI18n();
   const reduced = useReducedMotion();
 
-  const initialRole = (() => {
-    if (typeof sessionStorage === 'undefined') return 'admin' as const;
-    const saved = sessionStorage.getItem(SESSION_ROLE_KEY);
-    return saved === 'admin' || saved === 'employee' ? saved : ('admin' as const);
-  })();
-
-  const [role, setRole] = useState<'admin' | 'employee' | null>(initialRole);
-  const [liveUser, setLiveUser] = useState<PreviewUser | null>(null);
+  const [currentUser, setCurrentUser] = useState<SignedInUser | null>(null);
+  const [checkingSession, setCheckingSession] = useState<boolean>(true);
   const [mustChangePassword, setMustChangePassword] = useState<boolean>(false);
-  const [flightPhase, setFlightPhase] = useState<FlightPhase>(initialRole ? 'ready' : 'login');
+  const [flightPhase, setFlightPhase] = useState<FlightPhase>('login');
   const [heroFlightActive, setHeroFlightActive] = useState<boolean>(false);
   const [activePage, setActivePage] = useState<PageId>('dashboard');
 
@@ -115,40 +90,32 @@ export function App() {
     for (const load of Object.values(PAGE_LOADERS)) void load();
   }, []);
 
-  // Load live Cloudflare D1 session + profile when VITE_API_BASE_URL is configured
+  // Restore the session on open, then notice if the Admin changes or removes this person's access
   useEffect(() => {
-    if (!isApiConfigured()) return;
-
     let mounted = true;
-    const syncProfile = async () => {
+    const syncProfile = async (first: boolean) => {
+      if (!first && document.hidden) return;
       try {
         const { user: prof } = await apiRequest<{ user: ProfileRecord }>('/api/auth/me');
         if (!mounted) return;
-        const mapped: PreviewUser = {
-          id: prof.id,
-          full_name: prof.full_name,
-          email: prof.email,
-          role: prof.role,
-          preferred_lang: prof.preferred_language,
-          flags: {
-            can_see_cost_profit: prof.role === 'admin' || prof.can_see_cost_profit,
-            can_give_discount: prof.role === 'admin' || prof.can_give_discounts,
-            can_see_ledgers: prof.role === 'admin' || prof.can_see_ledgers,
-            can_give_wholesale: prof.role === 'admin' || Boolean(prof.can_give_wholesale),
-          },
-        };
-        setLiveUser(mapped);
-        setRole(prof.role);
-        setMustChangePassword(Boolean(prof.must_change_password));
-        setLang(prof.preferred_language);
-        setFlightPhase((cur) => (cur === 'login' ? 'ready' : cur));
-      } catch {
-        // No active session
+        setCurrentUser(signedInUser(prof));
+        setMustChangePassword(prof.must_change_password);
+        if (first) {
+          setLang(prof.preferred_language);
+          setFlightPhase('ready');
+        }
+      } catch (err) {
+        if (mounted && err instanceof ApiError && err.status === 401) {
+          setCurrentUser(null);
+          setFlightPhase('login');
+        }
+      } finally {
+        if (mounted && first) setCheckingSession(false);
       }
     };
 
-    void syncProfile();
-    const timer = window.setInterval(() => void syncProfile(), 8000);
+    void syncProfile(true);
+    const timer = window.setInterval(() => void syncProfile(false), 60_000);
     return () => {
       mounted = false;
       window.clearInterval(timer);
@@ -161,17 +128,6 @@ export function App() {
     }
     timersRef.current = [];
   }, []);
-
-  // Load saved per-user language preference & show initial skeleton >= 600ms on refresh too
-  useEffect(() => {
-    if (!role) return;
-    const baseUser = PREVIEW_USERS[role];
-    const savedLang =
-      typeof localStorage !== 'undefined'
-        ? (localStorage.getItem(`${ACCOUNT_LANG_KEY}${baseUser.id}`) as LangCode | null)
-        : null;
-    setLang(savedLang === 'en' || savedLang === 'ur' ? savedLang : baseUser.preferred_lang);
-  }, [role, setLang]);
 
   const finishFlight = useCallback(() => {
     clearTimers();
@@ -192,14 +148,13 @@ export function App() {
   }, [flightPhase, finishFlight]);
 
   const handleLoginSuccess = useCallback(
-    (nextRole: 'admin' | 'employee') => {
+    (profile: ProfileRecord) => {
       clearTimers();
-      if (typeof sessionStorage !== 'undefined') {
-        sessionStorage.setItem(SESSION_ROLE_KEY, nextRole);
-      }
+      setCurrentUser(signedInUser(profile));
+      setMustChangePassword(profile.must_change_password);
+      setLang(profile.preferred_language);
 
       if (reduced) {
-        setRole(nextRole);
         setActivePage('dashboard');
         setHeroFlightActive(false);
         setFlightPhase('ready');
@@ -214,7 +169,6 @@ export function App() {
       timersRef.current.push(
         window.setTimeout(() => {
           setHeroFlightActive(true);
-          setRole(nextRole);
           setActivePage('dashboard');
           setFlightPhase('flying');
         }, 280),
@@ -227,20 +181,13 @@ export function App() {
         }, 1250),
       );
     },
-    [clearTimers, reduced],
+    [clearTimers, reduced, setLang],
   );
 
   const handleSignOut = useCallback(() => {
     clearTimers();
-    if (isApiConfigured()) {
-      void apiRequest('/api/auth/logout', { method: 'POST' }).catch(() => undefined);
-      setStoredSessionToken(null);
-    }
-    if (typeof sessionStorage !== 'undefined') {
-      sessionStorage.removeItem(SESSION_ROLE_KEY);
-    }
-    setLiveUser(null);
-    setRole(null);
+    void apiRequest('/api/auth/logout', { method: 'POST' }).catch(() => undefined);
+    setCurrentUser(null);
     setMustChangePassword(false);
     setHeroFlightActive(false);
     setFlightPhase('login');
@@ -248,41 +195,21 @@ export function App() {
 
   const handleSelectPage = useCallback(
     (nextPage: PageId) => {
-      if (!role) return;
-      const user = previewUser(role);
-      if (!canAccessPage(nextPage, user.role, user.flags)) return;
+      if (!currentUser || !canAccessPage(nextPage, currentUser.role, currentUser.flags)) return;
       if (nextPage === activePage) return;
 
       setActivePage(nextPage);
     },
-    [role, activePage],
+    [currentUser, activePage],
   );
 
-  const handlePersistLanguage = useCallback(
-    (nextLang: LangCode) => {
-      if (isApiConfigured() && liveUser) {
-        void apiRequest('/api/auth/language', {
-          method: 'POST',
-          body: JSON.stringify({ lang: nextLang }),
-        }).catch(() => undefined);
-        return;
-      }
-      if (!role || typeof localStorage === 'undefined') return;
-      const userId = PREVIEW_USERS[role].id;
-      localStorage.setItem(`${ACCOUNT_LANG_KEY}${userId}`, nextLang);
-    },
-    [role, liveUser],
-  );
-
-  const handleSwitchPreviewRole = useCallback((nextRole: 'admin' | 'employee') => {
-    if (typeof sessionStorage !== 'undefined') {
-      sessionStorage.setItem(SESSION_ROLE_KEY, nextRole);
-    }
-    setRole(nextRole);
-    setActivePage('dashboard');
+  const handlePersistLanguage = useCallback((nextLang: LangCode) => {
+    void apiRequest('/api/auth/language', {
+      method: 'POST',
+      body: JSON.stringify({ lang: nextLang }),
+    }).catch(() => undefined);
   }, []);
 
-  const currentUser = liveUser ?? (role ? previewUser(role) : null);
   const resolvedPage: PageId =
     currentUser && canAccessPage(activePage, currentUser.role, currentUser.flags)
       ? activePage
@@ -330,8 +257,10 @@ export function App() {
     }
   };
 
+  if (checkingSession) return null;
+
   return (
-    <FactoryStoreProvider>
+    <FactoryStoreProvider userId={mustChangePassword ? null : (currentUser?.id ?? null)}>
       <LayoutGroup>
         {!currentUser || flightPhase === 'login' || flightPhase === 'fading' ? (
           <LoginPage
@@ -344,15 +273,16 @@ export function App() {
             activePage={resolvedPage}
             onSelectPage={handleSelectPage}
             user={currentUser}
-            onSwitchPreviewRole={handleSwitchPreviewRole}
             onSignOut={handleSignOut}
             onPersistLanguage={handlePersistLanguage}
             heroFlightActive={heroFlightActive}
           >
-            <Suspense fallback={<PageSkeletonFor page={resolvedPage} delayMs={250} />}>{renderPage()}</Suspense>
+            <WhenLoaded page={resolvedPage}>
+              <Suspense fallback={<PageSkeletonFor page={resolvedPage} delayMs={250} />}>{renderPage()}</Suspense>
+            </WhenLoaded>
             <ForcePasswordModal
               open={mustChangePassword}
-              required
+              email={currentUser.email}
               onSuccess={() => setMustChangePassword(false)}
             />
           </AppShell>

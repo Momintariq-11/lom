@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { createEmptyFactoryState, purchaseClothOrYarn, recordSale } from './factoryEngine';
-import { createSeededFactoryState } from './seedFactoryData';
-import { DEFAULT_WHOLESALE_BP, channelForParty, colorForCode, suggestedSaleRatePaisa, tidyNumberInput, wholesaleBp, knownColorCodes, lastClothPurchase, lastSale, nextLotCode, paisaToInput, suitsThatFit, toInt } from './smartDefaults';
+import { createEmptyFactoryState, purchaseClothOrYarn, recordSale } from '../src/lib/factoryEngine';
+import { createSeededFactoryState } from './sampleFactoryData';
+import { DEFAULT_WHOLESALE_BP, channelForParty, colorForCode, suggestedSaleRatePaisa, tidyNumberInput, wholesaleBp, knownColorCodes, lastClothPurchase, lastSale, nextLotCode, paisaToInput, suitsThatFit, toInt } from '../src/lib/smartDefaults';
 
 describe('smart form defaults', () => {
   it('suggests the next lot code after the highest one, keeping padding', () => {

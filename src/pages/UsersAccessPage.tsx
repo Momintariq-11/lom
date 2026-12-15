@@ -1,100 +1,18 @@
-import { Check, ShieldCheck } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import { Banner, Card, DataTable, Num, Page, PageHeader, Row, type BannerMsg } from '../components/ui/PageKit';
+import { Check, ShieldCheck, UserPlus } from 'lucide-react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { Banner, Card, DataTable, Field, Num, Page, PageHeader, Row, SaveBar, type BannerMsg } from '../components/ui/PageKit';
 import { NAV_ITEMS, type PageId } from '../config/navigation';
 import { useI18n } from '../i18n';
 import {
   ALL_PERMISSION_PAGES,
   apiRequest,
-  isApiConfigured,
   type AuditLogRecord,
   type PagePermissionRow,
   type ProfileRecord,
-} from '../lib/api';
+} from '../lib/serverConnection';
 import { SquircleButton } from '../components/ui/SquircleButton';
-import { loadPreviewPermissions, savePreviewPermissions } from '../lib/previewPermissions';
-
-const SAMPLE_PROFILES: ProfileRecord[] = [
-  {
-    id: 'usr-admin-1',
-    email: 'hamza.noor@lomtextile.pk',
-    full_name: 'Hamza Noor',
-    role: 'admin',
-    preferred_language: 'en',
-    is_active: true,
-    must_change_password: false,
-    can_see_cost_profit: true,
-    can_give_discounts: true,
-    can_see_ledgers: true,
-    can_give_wholesale: true,
-  },
-  {
-    id: 'usr-emp-1',
-    email: 'bilal.cashier@lomtextile.pk',
-    full_name: 'Bilal Tariq',
-    role: 'employee',
-    preferred_language: 'ur',
-    is_active: true,
-    must_change_password: true,
-    can_see_cost_profit: false,
-    can_give_discounts: false,
-    can_see_ledgers: false,
-    can_give_wholesale: false,
-  },
-];
-
-// Preview mode: start from the Admin's last saved ticks for each person
-const withSavedFlags = (p: ProfileRecord): ProfileRecord => (p.role === 'admin' ? p : { ...p, ...loadPreviewPermissions(p.id) });
-
-const DEFAULT_STAFF_PERMS: PagePermissionRow[] = ALL_PERMISSION_PAGES.map((page_key) => ({
-  page_key,
-  can_view: ['dashboard', 'production_board', 'stock', 'sales', 'parties'].includes(page_key),
-  can_add: page_key === 'sales',
-  can_edit: false,
-  can_cancel: false,
-}));
-
-const SAMPLE_AUDIT_LOGS: AuditLogRecord[] = [
-  {
-    id: 1,
-    actor_id: 'usr-emp-1',
-    actor_name: 'Bilal Tariq',
-    action: 'added',
-    table_name: 'sales',
-    record_id: 'SAL-0018',
-    serial_no: 'SAL-0018',
-    reason: 'Shop sale · 50 suits @ Rs 1,900',
-    before_data: null,
-    after_data: { total: 'Rs 95,000', channel: 'Shop' },
-    created_at: '2026-12-11T11:20:00Z',
-  },
-  {
-    id: 2,
-    actor_id: 'usr-emp-1',
-    actor_name: 'Bilal Tariq',
-    action: 'edited',
-    table_name: 'sales',
-    record_id: 'SAL-0017',
-    serial_no: 'SAL-0017',
-    reason: 'Corrected wholesale suit rate',
-    before_data: { rate: 'Rs 1,550', total: 'Rs 310,000' },
-    after_data: { rate: 'Rs 1,600', total: 'Rs 320,000' },
-    created_at: '2026-12-11T10:42:00Z',
-  },
-  {
-    id: 3,
-    actor_id: 'usr-emp-1',
-    actor_name: 'Bilal Tariq',
-    action: 'cancelled',
-    table_name: 'sales',
-    record_id: 'SAL-0016',
-    serial_no: 'SAL-0016',
-    reason: 'Duplicate invoice entered for Al-Fatah Cloth',
-    before_data: { total: 'Rs 48,000', status: 'Active' },
-    after_data: { total: 'Rs 48,000', status: 'Cancelled' },
-    created_at: '2026-12-11T09:50:00Z',
-  },
-];
+import { useFactoryStore } from '../lib/factoryStore';
+import { passwordKey } from '../lib/passwordKey';
 
 function formatAuditDiff(before?: Record<string, unknown> | null, after?: Record<string, unknown> | null): string {
   if (!before && !after) return '—';
@@ -112,57 +30,39 @@ function formatAuditDiff(before?: Record<string, unknown> | null, after?: Record
 
 export function UsersAccessPage() {
   const { t } = useI18n();
-  const apiLive = isApiConfigured();
+  const { state } = useFactoryStore();
 
-  const [profiles, setProfiles] = useState<ProfileRecord[]>(() => SAMPLE_PROFILES.map(withSavedFlags));
-  const [selectedId, setSelectedId] = useState<string>(SAMPLE_PROFILES[1].id);
-  const [permsByUser, setPermsByUser] = useState<Record<string, PagePermissionRow[]>>({
-    [SAMPLE_PROFILES[1].id]: DEFAULT_STAFF_PERMS,
-  });
-  const [auditLogs, setAuditLogs] = useState<AuditLogRecord[]>(SAMPLE_AUDIT_LOGS);
+  const [profiles, setProfiles] = useState<ProfileRecord[]>([]);
+  const [selectedId, setSelectedId] = useState<string>('');
+  const [permsByUser, setPermsByUser] = useState<Record<string, PagePermissionRow[]>>({});
+  const [auditLogs, setAuditLogs] = useState<AuditLogRecord[]>([]);
   const [statusMsg, setStatusMsg] = useState<BannerMsg>(null);
   const [saving, setSaving] = useState(false);
+  const [newName, setNewName] = useState('');
+  const [newEmail, setNewEmail] = useState('');
+  const [newPassword, setNewPassword] = useState('');
 
+  const loadAll = useCallback(async () => {
+    const [usersRes, logsRes] = await Promise.all([
+      apiRequest<{ users: ProfileRecord[] }>('/api/users'),
+      apiRequest<{ logs: AuditLogRecord[] }>('/api/audit-logs'),
+    ]);
+    setProfiles(usersRes.users);
+    setSelectedId((cur) => cur || (usersRes.users.find((p) => p.role === 'employee') ?? usersRes.users[0]).id);
+    setPermsByUser(Object.fromEntries(usersRes.users.map((u) => [u.id, u.permissions ?? []])));
+    setAuditLogs(
+      logsRes.logs.map((row) => ({
+        ...row,
+        before_data: typeof row.before_data === 'string' ? JSON.parse(row.before_data) : row.before_data,
+        after_data: typeof row.after_data === 'string' ? JSON.parse(row.after_data) : row.after_data,
+      })),
+    );
+  }, []);
+
+  // Loaded on opening only: reloading on a timer would wipe ticks the Admin has not saved yet
   useEffect(() => {
-    if (!apiLive) return;
-    let active = true;
-
-    const loadAll = async () => {
-      try {
-        const [usersRes, logsRes] = await Promise.all([
-          apiRequest<{ users: ProfileRecord[] }>('/api/users'),
-          apiRequest<{ logs: AuditLogRecord[] }>('/api/audit-logs'),
-        ]);
-        if (!active) return;
-        if (usersRes.users.length > 0) {
-          setProfiles(usersRes.users);
-          const firstEmp = usersRes.users.find((p) => p.role === 'employee') ?? usersRes.users[0];
-          setSelectedId((cur) => (usersRes.users.some((p) => p.id === cur) ? cur : firstEmp.id));
-          const grouped: Record<string, PagePermissionRow[]> = {};
-          for (const u of usersRes.users) {
-            grouped[u.id] = u.permissions ?? [];
-          }
-          setPermsByUser(grouped);
-        }
-        setAuditLogs(
-          logsRes.logs.map((row) => ({
-            ...row,
-            before_data: typeof row.before_data === 'string' ? JSON.parse(row.before_data) : row.before_data,
-            after_data: typeof row.after_data === 'string' ? JSON.parse(row.after_data) : row.after_data,
-          })),
-        );
-      } catch {
-        // Keep current view state on transient network error
-      }
-    };
-
-    void loadAll();
-    const timer = window.setInterval(() => void loadAll(), 5000);
-    return () => {
-      active = false;
-      window.clearInterval(timer);
-    };
-  }, [apiLive]);
+    loadAll().catch((err: unknown) => setStatusMsg({ tone: 'err', text: err instanceof Error ? err.message : String(err) }));
+  }, [loadAll]);
 
   const selectedProfile = profiles.find((p) => p.id === selectedId) ?? profiles[0];
   const currentPerms: PagePermissionRow[] = ALL_PERMISSION_PAGES.map((page_key) => {
@@ -186,64 +86,72 @@ export function UsersAccessPage() {
     setPermsByUser((prev) => ({ ...prev, [selectedProfile.id]: updated }));
   };
 
+  const handleAddStaff = async (e: FormEvent) => {
+    e.preventDefault();
+    setStatusMsg(null);
+    setSaving(true);
+    try {
+      await apiRequest('/api/users', {
+        method: 'POST',
+        body: JSON.stringify({ full_name: newName, email: newEmail, key: await passwordKey(newEmail, newPassword) }),
+      });
+      setStatusMsg({ tone: 'ok', text: t('msgStaffAdded', { name: newName.trim() }) });
+      setNewName('');
+      setNewEmail('');
+      setNewPassword('');
+      await loadAll();
+    } catch (err) {
+      setStatusMsg({ tone: 'err', text: err instanceof Error ? err.message : t('errSaveFailed') });
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const handleSavePermissions = async () => {
     if (!selectedProfile) return;
     setStatusMsg(null);
     setSaving(true);
 
-    if (apiLive) {
-      try {
-        await apiRequest(`/api/users/${selectedProfile.id}/permissions`, {
-          method: 'PUT',
-          body: JSON.stringify({
-            is_active: selectedProfile.is_active,
-            can_see_cost_profit: selectedProfile.can_see_cost_profit,
-            can_give_discounts: selectedProfile.can_give_discounts,
-            can_see_ledgers: selectedProfile.can_see_ledgers,
-            can_give_wholesale: Boolean(selectedProfile.can_give_wholesale),
-            permissions: currentPerms,
-          }),
-        });
-        setSaving(false);
-      } catch (err) {
-        setSaving(false);
-        setStatusMsg({ tone: 'err', text: err instanceof Error ? err.message : t('errSaveFailed') });
-        return;
-      }
-    } else {
-      setSaving(false);
-      savePreviewPermissions(selectedProfile.id, {
-        is_active: selectedProfile.is_active,
-        can_see_cost_profit: selectedProfile.can_see_cost_profit,
-        can_give_discounts: selectedProfile.can_give_discounts,
-        can_see_ledgers: selectedProfile.can_see_ledgers,
-        can_give_wholesale: Boolean(selectedProfile.can_give_wholesale),
+    try {
+      await apiRequest(`/api/users/${selectedProfile.id}/permissions`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          is_active: selectedProfile.is_active,
+          can_see_cost_profit: selectedProfile.can_see_cost_profit,
+          can_give_discounts: selectedProfile.can_give_discounts,
+          can_see_ledgers: selectedProfile.can_see_ledgers,
+          can_give_wholesale: Boolean(selectedProfile.can_give_wholesale),
+          permissions: currentPerms,
+        }),
       });
-      setAuditLogs((prev) => [
-        {
-          id: Date.now(),
-          actor_id: 'usr-admin-1',
-          actor_name: 'Hamza Noor',
-          action: 'edited',
-          table_name: 'profiles',
-          record_id: selectedProfile.email,
-          serial_no: '',
-          reason: 'Updated access permissions',
-          before_data: { user: selectedProfile.full_name },
-          after_data: {
-            active: selectedProfile.is_active,
-            cost: selectedProfile.can_see_cost_profit,
-            ledgers: selectedProfile.can_see_ledgers,
-            wholesale: Boolean(selectedProfile.can_give_wholesale),
-          },
-          created_at: new Date().toISOString(),
-        },
-        ...prev,
-      ]);
+      setSaving(false);
+    } catch (err) {
+      setSaving(false);
+      setStatusMsg({ tone: 'err', text: err instanceof Error ? err.message : t('errSaveFailed') });
+      return;
     }
 
     setStatusMsg({ tone: 'ok', text: t('msgUserSaved', { name: selectedProfile.full_name }) });
   };
+
+  // Sign-ins and permission changes come from the server log; sales, purchases etc. from the factory data
+  const shownLogs: AuditLogRecord[] = [
+    ...state.auditLogs.slice(0, 100).map((a) => ({
+      id: -a.id,
+      actor_id: null,
+      actor_name: a.actorName,
+      action: a.action,
+      table_name: a.tableName,
+      record_id: a.recordId,
+      serial_no: a.serialNo,
+      reason: a.reason,
+      before_data: a.beforeData,
+      after_data: a.afterData,
+      created_at: a.createdAt,
+    })),
+    // SQLite times are UTC without a marker
+    ...auditLogs.map((l) => ({ ...l, created_at: `${l.created_at.replace(' ', 'T')}Z` })),
+  ].sort((a, b) => b.created_at.localeCompare(a.created_at));
 
   const activeCount = profiles.filter((p) => p.is_active).length;
 
@@ -260,7 +168,6 @@ export function UsersAccessPage() {
 
   return (
     <Page>
-      {/* Header: view-only roster count (developer provisions users in DB) */}
       <PageHeader
         title={t('usersPageTitle')}
         sub={t('usersPageSub')}
@@ -270,14 +177,31 @@ export function UsersAccessPage() {
             <span className="sq-12 lom-badge" style={{ padding: '8px 12px', fontSize: '12.5px', background: 'var(--status-success-bg)', color: 'var(--status-success)' }}>
               {t('usersActiveCount', { active: activeCount, total: profiles.length })}
             </span>
-            <span className="sq-12 lom-muted" style={{ padding: '8px 12px', background: 'var(--bg-subtle)', fontWeight: 600 }}>
-              {t('usersManagedByDevNote')}
-            </span>
           </>
         }
       />
 
       <Banner msg={statusMsg} />
+
+      <Card onSubmit={handleAddStaff} className="lom-form-grid">
+        <h2 className="font-display lom-h2 lom-span-all" style={{ margin: 0 }}>{t('addStaffTitle')}</h2>
+        <Field label={t('colName')}>
+          <input value={newName} onChange={(e) => setNewName(e.target.value)} required autoComplete="off" className="lom-input sq-12" />
+        </Field>
+        <Field label={t('emailLabel')}>
+          <input type="email" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} required dir="ltr" autoComplete="off" className="lom-input sq-12" />
+        </Field>
+        <Field label={t('tempPasswordLabel')}>
+          <input value={newPassword} onChange={(e) => setNewPassword(e.target.value)} required minLength={8} dir="ltr" autoComplete="off" className="lom-input sq-12" />
+          <span className="lom-field-hint">{t('tempPasswordHint')}</span>
+        </Field>
+        <SaveBar>
+          <SquircleButton type="submit" variant="primary" radius={12} size="lg" disabled={saving}>
+            <UserPlus size={16} />
+            <span>{t('addStaffBtn')}</span>
+          </SquircleButton>
+        </SaveBar>
+      </Card>
 
       {/* Staff list + permission matrix (stacks at <= 960px) */}
       <div className="lom-users-grid">
@@ -417,7 +341,7 @@ export function UsersAccessPage() {
             </>
           }
         >
-          {auditLogs.map((log) => {
+          {shownLogs.map((log) => {
             const badge = actionStyle(log.action);
             return (
               <Row key={log.id}>

@@ -12,7 +12,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { useState } from 'react';
-import type { PreviewUser } from '../components/layout/Sidebar';
+import type { SignedInUser } from '../components/layout/Sidebar';
 import { PrintableDocumentModal, type PrintableDocumentData } from '../components/print/PrintableDocumentModal';
 import { saleStamp, saleToPrintDoc } from '../components/print/saleDoc';
 import { AnimatedNumber } from '../components/ui/AnimatedNumber';
@@ -29,12 +29,12 @@ import { useI18n } from '../i18n';
 import { formatBasisPoints, formatMeters, formatRs, formatRsAmountOnly } from '../lib/format';
 
 interface DashboardPageProps {
-  user: PreviewUser;
+  user: SignedInUser;
   onNavigate: (page: PageId) => void;
 }
 
 export function DashboardPage({ user, onNavigate }: DashboardPageProps) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { state } = useFactoryStore();
   const [printDoc, setPrintDoc] = useState<PrintableDocumentData | null>(null);
 
@@ -42,13 +42,17 @@ export function DashboardPage({ user, onNavigate }: DashboardPageProps) {
   const canSeeLedgers = user.role === 'admin' || user.flags.can_see_ledgers;
 
   const activeSales = state.sales.filter((s) => s.status === 'active');
-  const todaySalesPaisa = activeSales.reduce((acc, s) => acc + s.totalPaisa, 0);
-  const totalCogsPaisa = activeSales.reduce(
+  // Same UTC date the forms stamp on every entry
+  const today = new Date().toISOString().slice(0, 10);
+  const todaySalesPaisa = activeSales.filter((s) => s.date === today).reduce((acc, s) => acc + s.totalPaisa, 0);
+  const monthSales = activeSales.filter((s) => s.date.startsWith(today.slice(0, 7)));
+  const monthSalesPaisa = monthSales.reduce((acc, s) => acc + s.totalPaisa, 0);
+  const totalCogsPaisa = monthSales.reduce(
     (acc, s) => acc + (s.itemKind === 'suit' ? s.unitCostPaisa * s.quantity : Math.round((s.unitCostPaisa * s.quantity) / 100)),
     0,
   );
-  const profitPaisa = todaySalesPaisa - totalCogsPaisa;
-  const marginBp = todaySalesPaisa > 0 ? Math.round((profitPaisa / todaySalesPaisa) * 10000) : 0;
+  const profitPaisa = monthSalesPaisa - totalCogsPaisa;
+  const marginBp = monthSalesPaisa > 0 ? Math.round((profitPaisa / monthSalesPaisa) * 10000) : 0;
   const markupBp = totalCogsPaisa > 0 ? Math.round((profitPaisa / totalCogsPaisa) * 10000) : 0;
 
   const cashPaisa = getAccountBalancePaisa(state, 'cash');
@@ -144,7 +148,9 @@ export function DashboardPage({ user, onNavigate }: DashboardPageProps) {
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
             <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-muted)' }}>
-              {t('dashboardEyebrow')}
+              {t(state.closedDays.some((d) => d.date === today) ? 'dashboardDayClosed' : 'dashboardDayOpen', {
+                date: new Date().toLocaleDateString(lang === 'ur' ? 'ur-PK' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' }),
+              })}
             </div>
             <h1 className="font-display" style={{ margin: 0, fontSize: '22px', color: 'var(--text-strong)' }}>
               {t('dashboardGreeting')} {user.full_name}

@@ -5,17 +5,15 @@
   "description": "LOM Textile Factory Management System (Web + macOS Desktop) — Engineered by Solviqx",
   "author": "Solviqx",
   "type": "module",
-  "main": "dist-electron/main.js",
+  "main": "dist-desktop/appWindow.js",
   "scripts": {
-    "dev": "vite",
+    "dev": "npm run build && npx wrangler d1 migrations apply lom-textile-db --local && npx wrangler pages dev",
     "build": "tsc --noEmit && vite build",
-    "build:electron": "tsc -p tsconfig.electron.json && node scripts/write-electron-pkg.mjs",
-    "desktop:pack:mac": "npm run build && npm run build:electron && electron-builder --mac --arm64 --config.directories.output=\"$HOME/LOM-builds\"",
-    "preview": "vite preview",
     "test": "vitest run",
-    "test:watch": "vitest",
-    "cf:d1:migrate:remote": "npx wrangler d1 migrations apply lom-textile-db --remote",
-    "cf:deploy": "npm run build && npx wrangler deploy"
+    "user:add": "node scripts/add-user.mjs",
+    "database:update": "npx wrangler d1 migrations apply lom-textile-db --remote",
+    "publish:live": "npm run build && npx wrangler pages deploy --branch main",
+    "mac:build-app": "npm run build && tsc -p tsconfig.desktop.json && node scripts/finish-desktop-build.mjs && electron-builder --mac --arm64 --config.directories.output=\"$HOME/LOM-builds\""
   },
   "dependencies": {
     "@fontsource/manrope": "^5.1.1",

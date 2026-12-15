@@ -1,20 +1,20 @@
-import { generateSessionToken, hashPassword, hashToken, verifyPassword } from './crypto';
+import { hashPasswordKey, hashToken, isPasswordKey, newSessionToken, verifyPasswordKey } from './passwords';
+import { isValidRecord, readState, staffMayWrite, writeState } from './sharedRecords';
+
+interface D1StatementLike {
+  bind(...values: unknown[]): D1StatementLike;
+  first<T = Record<string, unknown>>(): Promise<T | null>;
+  all<T = Record<string, unknown>>(): Promise<{ results: T[] }>;
+  run(): Promise<{ success: boolean }>;
+}
 
 export interface D1DatabaseLike {
-  prepare(sql: string): {
-    bind(...values: unknown[]): {
-      first<T = Record<string, unknown>>(): Promise<T | null>;
-      all<T = Record<string, unknown>>(): Promise<{ results: T[] }>;
-      run(): Promise<{ success: boolean }>;
-    };
-  };
-  batch(stmts: unknown[]): Promise<unknown[]>;
+  prepare(sql: string): D1StatementLike;
+  batch(stmts: D1StatementLike[]): Promise<Array<{ results: Array<Record<string, unknown>> }>>;
 }
 
 export interface Env {
   DB: D1DatabaseLike;
-  ASSETS?: { fetch(req: Request): Promise<Response> };
-  ALLOWED_ORIGIN?: string;
 }
 
 interface UserRow {
@@ -29,6 +29,7 @@ interface UserRow {
   can_see_cost_profit: number;
   can_give_discounts: number;
   can_see_ledgers: number;
+  can_give_wholesale: number;
 }
 
 interface PagePermRow {
@@ -49,16 +50,11 @@ function json(data: unknown, status = 200, extraHeaders: Record<string, string> 
   });
 }
 
-function corsHeaders(req: Request, env: Env): Record<string, string> {
-  const origin = req.headers.get('Origin') ?? '*';
-  const allowed = env.ALLOWED_ORIGIN || origin;
-  return {
-    'Access-Control-Allow-Origin': allowed,
-    'Access-Control-Allow-Credentials': 'true',
-    'Access-Control-Allow-Methods': 'GET, POST, PUT, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-  };
-}
+/** The sign-in cookie: page scripts cannot read it, and it only travels over https to this address. */
+const sessionCookie = (token: string, maxAge: number) =>
+  `lom_session=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`;
+
+const sessionToken = (req: Request) => req.headers.get('Cookie')?.match(/(?:^|;\s*)lom_session=([a-f0-9]+)/)?.[1];
 
 function sanitizeUser(u: UserRow, perms: PagePermRow[]) {
   return {
@@ -72,6 +68,7 @@ function sanitizeUser(u: UserRow, perms: PagePermRow[]) {
     can_see_cost_profit: u.role === 'admin' || Boolean(u.can_see_cost_profit),
     can_give_discounts: u.role === 'admin' || Boolean(u.can_give_discounts),
     can_see_ledgers: u.role === 'admin' || Boolean(u.can_see_ledgers),
+    can_give_wholesale: u.role === 'admin' || Boolean(u.can_give_wholesale),
     permissions: perms.map((p) => ({
       page_key: p.page_key,
       can_view: Boolean(p.can_view),
@@ -83,14 +80,7 @@ function sanitizeUser(u: UserRow, perms: PagePermRow[]) {
 }
 
 async function getAuthenticatedUser(req: Request, env: Env): Promise<UserRow | null> {
-  const auth = req.headers.get('Authorization');
-  let token = auth?.startsWith('Bearer ') ? auth.slice(7).trim() : '';
-
-  if (!token) {
-    const cookie = req.headers.get('Cookie') ?? '';
-    const match = cookie.match(/(?:^|;\s*)lom_session=([a-f0-9]+)/i);
-    if (match) token = match[1];
-  }
+  const token = sessionToken(req);
   if (!token) return null;
 
   const tokenHash = await hashToken(token);
@@ -105,60 +95,42 @@ async function getAuthenticatedUser(req: Request, env: Env): Promise<UserRow | n
   return row ?? null;
 }
 
-export async function nextSerial(
-  db: D1DatabaseLike,
-  docType: 'PUR' | 'ISS' | 'RCV' | 'JOB' | 'SAL' | 'PAY' | 'EXP' | 'ROL',
-): Promise<string> {
-  const row = await db
-    .prepare(
-      `update serial_sequences
-       set last_number = last_number + 1
-       where doc_type = ?
-       returning prefix, last_number`,
-    )
-    .bind(docType)
-    .first<{ prefix: string; last_number: number }>();
-
-  if (!row) throw new Error(`Unknown serial doc_type: ${docType}`);
-  return `${row.prefix}-${String(row.last_number).padStart(4, '0')}`;
-}
-
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
-    const headers = corsHeaders(req, env);
-    if (req.method === 'OPTIONS') {
-      return new Response(null, { status: 204, headers });
-    }
-
     const url = new URL(req.url);
     const path = url.pathname;
-
-    if (!path.startsWith('/api/')) {
-      if (env.ASSETS) {
-        return env.ASSETS.fetch(req);
-      }
-      return new Response('Not found', { status: 404 });
-    }
 
     try {
       // POST /api/auth/login
       if (path === '/api/auth/login' && req.method === 'POST') {
-        const body = (await req.json()) as { email?: string; password?: string };
+        const body = (await req.json()) as { email?: string; key?: unknown };
         const email = body.email?.trim().toLowerCase() ?? '';
-        const password = body.password ?? '';
-        if (!email || !password) {
-          return json({ error: 'Email and password are required' }, 400, headers);
+        if (!email || !isPasswordKey(body.key)) {
+          return json({ error: 'Email and password are required' }, 400);
         }
 
         const user = await env.DB.prepare('select * from users where lower(email) = ?')
           .bind(email)
           .first<UserRow>();
-
-        if (!user || !user.is_active || !(await verifyPassword(password, user.password_hash))) {
-          return json({ error: 'Invalid email or password' }, 401, headers);
+        if (!user || !user.is_active) {
+          return json({ error: 'Invalid email or password' }, 401);
         }
 
-        const token = generateSessionToken();
+        const recent = await env.DB.prepare(
+          `select count(*) as n from login_failures where user_id = ? and failed_at > datetime('now', '-15 minutes')`,
+        )
+          .bind(user.id)
+          .first<{ n: number }>();
+        if (recent && recent.n >= 10) {
+          return json({ error: 'Too many wrong passwords. Try again in 15 minutes.' }, 429);
+        }
+        if (!(await verifyPasswordKey(body.key, user.password_hash))) {
+          await env.DB.prepare('insert into login_failures (user_id) values (?)').bind(user.id).run();
+          return json({ error: 'Invalid email or password' }, 401);
+        }
+        await env.DB.prepare('delete from login_failures where user_id = ?').bind(user.id).run();
+
+        const token = newSessionToken();
         const tokenHash = await hashToken(token);
         await env.DB.prepare(
           `insert into sessions (token_hash, user_id, expires_at)
@@ -178,35 +150,24 @@ export default {
           .bind(user.id)
           .all<PagePermRow>();
 
-        return json(
-          { token, user: sanitizeUser(user, permsRes.results) },
-          200,
-          {
-            ...headers,
-            'Set-Cookie': `lom_session=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800`,
-          },
-        );
+        return json({ user: sanitizeUser(user, permsRes.results) }, 200, {
+          'Set-Cookie': sessionCookie(token, 604800),
+        });
       }
 
       // POST /api/auth/logout
       if (path === '/api/auth/logout' && req.method === 'POST') {
-        const auth = req.headers.get('Authorization');
-        const bearer = auth?.startsWith('Bearer ') ? auth.slice(7).trim() : '';
-        if (bearer) {
-          await env.DB.prepare('delete from sessions where token_hash = ?')
-            .bind(await hashToken(bearer))
-            .run();
+        const token = sessionToken(req);
+        if (token) {
+          await env.DB.prepare('delete from sessions where token_hash = ?').bind(await hashToken(token)).run();
         }
-        return json({ ok: true }, 200, {
-          ...headers,
-          'Set-Cookie': 'lom_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0',
-        });
+        return json({ ok: true }, 200, { 'Set-Cookie': sessionCookie('', 0) });
       }
 
       // All endpoints below require authentication
       const currentUser = await getAuthenticatedUser(req, env);
       if (!currentUser) {
-        return json({ error: 'Unauthorized' }, 401, headers);
+        return json({ error: 'Unauthorized' }, 401);
       }
 
       // GET /api/auth/me
@@ -214,7 +175,47 @@ export default {
         const permsRes = await env.DB.prepare('select * from user_page_permissions where user_id = ?')
           .bind(currentUser.id)
           .all<PagePermRow>();
-        return json({ user: sanitizeUser(currentUser, permsRes.results) }, 200, headers);
+        return json({ user: sanitizeUser(currentUser, permsRes.results) });
+      }
+
+      // Everything else stays closed until the temporary password has been replaced
+      if (currentUser.must_change_password && !path.startsWith('/api/auth/')) {
+        return json({ error: 'Choose your own password first' }, 403);
+      }
+
+      // GET /api/state?since=N&after=S (one page of factory records changed after version N)
+      if (path === '/api/state' && req.method === 'GET') {
+        const since = Number(url.searchParams.get('since') ?? 0);
+        const after = Number(url.searchParams.get('after') ?? Number.MAX_SAFE_INTEGER);
+        if (!Number.isSafeInteger(since) || !Number.isSafeInteger(after)) return json({ error: 'Invalid data' }, 400);
+        return json(await readState(env.DB, since, after));
+      }
+
+      // POST /api/state (save changed factory records; 409 if another device saved first)
+      if (path === '/api/state' && req.method === 'POST') {
+        const body = (await req.json()) as { base?: unknown; writeId?: unknown; records?: unknown };
+        const { base, writeId, records } = body;
+        if (
+          typeof base !== 'number' ||
+          !Number.isInteger(base) ||
+          typeof writeId !== 'string' ||
+          writeId.length < 16 ||
+          !Array.isArray(records) ||
+          records.length === 0 ||
+          !records.every(isValidRecord)
+        ) {
+          return json({ error: 'Invalid data' }, 400);
+        }
+        if (currentUser.role !== 'admin') {
+          const rights = await env.DB.prepare('select * from user_page_permissions where user_id = ?')
+            .bind(currentUser.id)
+            .all<PagePermRow>();
+          if (!staffMayWrite(records, rights.results)) {
+            return json({ error: 'You do not have permission to do this. Ask the Admin.' }, 403);
+          }
+        }
+        const version = await writeState(env.DB, currentUser.id, base, writeId, records);
+        return version === null ? json({ error: 'Out of date' }, 409) : json({ version });
       }
 
       // POST /api/auth/language
@@ -224,16 +225,16 @@ export default {
         await env.DB.prepare(`update users set preferred_language = ?, updated_at = datetime('now') where id = ?`)
           .bind(lang, currentUser.id)
           .run();
-        return json({ ok: true, preferred_language: lang }, 200, headers);
+        return json({ ok: true, preferred_language: lang });
       }
 
       // POST /api/auth/change-password
       if (path === '/api/auth/change-password' && req.method === 'POST') {
-        const body = (await req.json()) as { password?: string };
-        if (!body.password || body.password.length < 8) {
-          return json({ error: 'Password must be at least 8 characters' }, 400, headers);
+        const body = (await req.json()) as { key?: unknown };
+        if (!isPasswordKey(body.key)) {
+          return json({ error: 'Invalid data' }, 400);
         }
-        const nextHash = await hashPassword(body.password);
+        const nextHash = await hashPasswordKey(body.key);
         await env.DB.prepare(
           `update users set password_hash = ?, must_change_password = 0, updated_at = datetime('now') where id = ?`,
         )
@@ -247,13 +248,13 @@ export default {
           .bind(currentUser.id, currentUser.full_name, currentUser.email)
           .run();
 
-        return json({ ok: true }, 200, headers);
+        return json({ ok: true });
       }
 
-      // GET /api/users (Admin only — view existing users; developer provisions users in D1)
+      // GET /api/users (Admin only — view existing users; new ones are added with POST below)
       if (path === '/api/users' && req.method === 'GET') {
         if (currentUser.role !== 'admin') {
-          return json({ error: 'Forbidden: Admin access required' }, 403, headers);
+          return json({ error: 'Forbidden: Admin access required' }, 403);
         }
         const usersRes = await env.DB.prepare('select * from users order by created_at asc').all<UserRow>();
         const permsRes = await env.DB.prepare('select * from user_page_permissions').all<
@@ -266,19 +267,53 @@ export default {
             permsRes.results.filter((p) => p.user_id === u.id),
           ),
         );
-        return json({ users }, 200, headers);
+        return json({ users });
+      }
+
+      // POST /api/users (Admin only: add a cashier, who may sell until the Admin ticks more)
+      if (path === '/api/users' && req.method === 'POST') {
+        if (currentUser.role !== 'admin') {
+          return json({ error: 'Forbidden: Admin access required' }, 403);
+        }
+        const body = (await req.json()) as { email?: unknown; full_name?: unknown; key?: unknown };
+        const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+        const name = typeof body.full_name === 'string' ? body.full_name.trim() : '';
+        if (!/^[^\s@]+@[^\s@]+$/.test(email) || !name || !isPasswordKey(body.key)) {
+          return json({ error: 'Name, email and password are required' }, 400);
+        }
+        if (await env.DB.prepare('select id from users where lower(email) = ?').bind(email).first()) {
+          return json({ error: 'This email already has an account' }, 409);
+        }
+
+        const id = `usr-${crypto.randomUUID()}`;
+        const passwordHash = await hashPasswordKey(body.key);
+        await env.DB.batch([
+          env.DB.prepare(
+            `insert into users (id, email, full_name, role, password_hash) values (?, ?, ?, 'employee', ?)`,
+          ).bind(id, email, name, passwordHash),
+          ...['dashboard', 'production_board', 'stock', 'sales', 'parties'].map((page) =>
+            env.DB.prepare(
+              'insert into user_page_permissions (user_id, page_key, can_view, can_add) values (?, ?, 1, ?)',
+            ).bind(id, page, page === 'sales' ? 1 : 0),
+          ),
+          env.DB.prepare(
+            `insert into audit_logs (actor_id, actor_name, action, table_name, record_id, reason)
+             values (?, ?, 'added', 'users', ?, 'Added staff account')`,
+          ).bind(currentUser.id, currentUser.full_name, email),
+        ]);
+        return json({ ok: true });
       }
 
       // PUT /api/users/:id/permissions (Admin only)
       const permMatch = path.match(/^\/api\/users\/([^/]+)\/permissions$/);
       if (permMatch && req.method === 'PUT') {
         if (currentUser.role !== 'admin') {
-          return json({ error: 'Forbidden: Admin access required' }, 403, headers);
+          return json({ error: 'Forbidden: Admin access required' }, 403);
         }
         const targetId = permMatch[1];
         const target = await env.DB.prepare('select * from users where id = ?').bind(targetId).first<UserRow>();
         if (!target) {
-          return json({ error: 'User not found' }, 404, headers);
+          return json({ error: 'User not found' }, 404);
         }
 
         const body = (await req.json()) as {
@@ -286,6 +321,7 @@ export default {
           can_see_cost_profit: boolean;
           can_give_discounts: boolean;
           can_see_ledgers: boolean;
+          can_give_wholesale: boolean;
           permissions: Array<{
             page_key: string;
             can_view: boolean;
@@ -297,12 +333,13 @@ export default {
 
         const stmts = [
           env.DB.prepare(
-            `update users set is_active = ?, can_see_cost_profit = ?, can_give_discounts = ?, can_see_ledgers = ?, updated_at = datetime('now') where id = ?`,
+            `update users set is_active = ?, can_see_cost_profit = ?, can_give_discounts = ?, can_see_ledgers = ?, can_give_wholesale = ?, updated_at = datetime('now') where id = ?`,
           ).bind(
             body.is_active ? 1 : 0,
             body.can_see_cost_profit ? 1 : 0,
             body.can_give_discounts ? 1 : 0,
             body.can_see_ledgers ? 1 : 0,
+            body.can_give_wholesale ? 1 : 0,
             targetId,
           ),
           env.DB.prepare('delete from user_page_permissions where user_id = ?').bind(targetId),
@@ -331,32 +368,34 @@ export default {
               cost: Boolean(target.can_see_cost_profit),
               discounts: Boolean(target.can_give_discounts),
               ledgers: Boolean(target.can_see_ledgers),
+              wholesale: Boolean(target.can_give_wholesale),
             }),
             JSON.stringify({
               active: body.is_active,
               cost: body.can_see_cost_profit,
               discounts: body.can_give_discounts,
               ledgers: body.can_see_ledgers,
+              wholesale: body.can_give_wholesale,
             }),
           ),
         ];
 
         await env.DB.batch(stmts);
-        return json({ ok: true }, 200, headers);
+        return json({ ok: true });
       }
 
       // GET /api/audit-logs (Admin only)
       if (path === '/api/audit-logs' && req.method === 'GET') {
         if (currentUser.role !== 'admin') {
-          return json({ error: 'Forbidden: Admin access required' }, 403, headers);
+          return json({ error: 'Forbidden: Admin access required' }, 403);
         }
         const logs = await env.DB.prepare('select * from audit_logs order by id desc limit 100').all();
-        return json({ logs: logs.results }, 200, headers);
+        return json({ logs: logs.results });
       }
 
-      return json({ error: 'Not found' }, 404, headers);
+      return json({ error: 'Not found' }, 404);
     } catch (err) {
-      return json({ error: err instanceof Error ? err.message : 'Internal server error' }, 500, headers);
+      return json({ error: err instanceof Error ? err.message : 'Internal server error' }, 500);
     }
   },
 };
