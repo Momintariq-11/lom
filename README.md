@@ -1,6 +1,6 @@
 # LOM: how it runs
 
-Everyone opens the same address, **https://lom.solviqx.com**, on a Windows laptop, Mac or phone. All of them read and write one database.
+Everyone opens the same address, **https://lom.solviqx.cloud**, on a Windows laptop, Mac or phone. All of them read and write one database.
 
 | Name on Cloudflare | What it is |
 | --- | --- |
