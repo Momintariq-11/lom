@@ -21,12 +21,15 @@ describe('security headers', () => {
     expect(policy['frame-ancestors']).toEqual(["'none'"]);
   });
 
-  it('allow nothing by default, and only Cloudflare Turnstile from outside', () => {
+  it('allow nothing by default, and from outside only Turnstile and Cloudflare visitor statistics', () => {
     expect(policy['default-src']).toEqual(["'none'"]);
     const text = headers['Content-Security-Policy'];
     expect(text).not.toMatch(/unsafe-|\*|http:/);
-    expect(new Set(text.match(/https:\/\/[^\s;]+/g))).toEqual(new Set(['https://challenges.cloudflare.com']));
-    expect(policy['connect-src']).toEqual(["'self'"]);
+    expect(new Set(text.match(/https:\/\/[^\s;]+/g))).toEqual(
+      new Set(['https://challenges.cloudflare.com', 'https://static.cloudflareinsights.com', 'https://cloudflareinsights.com']),
+    );
+    // The page may send data only to itself and to Cloudflare's statistics
+    expect(policy['connect-src']).toEqual(["'self'", 'https://cloudflareinsights.com']);
   });
 
   it('allow only an empty style tag, which the print window and animations fill with rules', () => {
