@@ -9,25 +9,30 @@ import {
   recordPressing,
   recordSale,
   type FactoryState,
-} from '../src/lib/factoryEngine';
+} from './factoryEngine';
 
+/** Made-up shop data for the demo button and the tests. Every name and number here is invented. */
 export function createSeededFactoryState(): FactoryState {
+  // Same "today" as the dashboard, so the sample sales show up as today's
+  const now = Date.now();
+  const today = new Date(now).toISOString().slice(0, 10);
+  const yesterday = new Date(now - 86_400_000).toISOString().slice(0, 10);
   const s = createEmptyFactoryState();
 
   s.parties.push(
-    { id: 'sup-alkaram', name: 'Al-Karam Grey Mills', partyType: 'supplier', phone: '0300-8451120', city: 'Faisalabad' },
-    { id: 'sup-chenab', name: 'Chenab Yarn Traders', partyType: 'supplier', phone: '0321-7650091', city: 'Faisalabad' },
-    { id: 'dyer-bismillah', name: 'Bismillah Dyeing', partyType: 'dyer', phone: '0301-4429910', city: 'Faisalabad' },
-    { id: 'knit-sadiq', name: 'Sadiq Knitting Unit', partyType: 'knitter', phone: '0333-6612098', city: 'Faisalabad' },
-    { id: 'stitch-tariq', name: 'Tariq Stitching Unit', partyType: 'stitcher', phone: '0345-8812340', city: 'Lahore' },
-    { id: 'ws-alfatah', name: 'Al-Fatah Cloth House', partyType: 'wholesaler', phone: '0322-4109988', city: 'Lahore' },
-    { id: 'ws-sadaf', name: 'Sadaf Fabrics Wholesale', partyType: 'wholesaler', phone: '0302-9910452', city: 'Multan' },
+    { id: 'sup-grey', name: 'Sample Grey Mills', partyType: 'supplier', phone: '0300-0000000', city: 'Faisalabad' },
+    { id: 'sup-yarn', name: 'Sample Yarn Traders', partyType: 'supplier', phone: '0300-0000000', city: 'Faisalabad' },
+    { id: 'dyer-1', name: 'Sample Dyeing Unit', partyType: 'dyer', phone: '0300-0000000', city: 'Faisalabad' },
+    { id: 'knit-1', name: 'Sample Knitting Unit', partyType: 'knitter', phone: '0300-0000000', city: 'Faisalabad' },
+    { id: 'stitch-1', name: 'Sample Stitching Unit', partyType: 'stitcher', phone: '0300-0000000', city: 'Lahore' },
+    { id: 'ws-lahore', name: 'Sample Wholesaler Lahore', partyType: 'wholesaler', phone: '0300-0000000', city: 'Lahore' },
+    { id: 'ws-multan', name: 'Sample Wholesaler Multan', partyType: 'wholesaler', phone: '0300-0000000', city: 'Multan' },
     { id: 'shop-walkin', name: 'Walk-in Shop Counter', partyType: 'shop_customer', phone: '—', city: 'Faisalabad' },
   );
 
   // Opening cash & bank capital
   recordPaymentOrExpense(s, {
-    actorName: 'Hamza Noor',
+    actorName: 'Demo Owner',
     role: 'admin',
     docType: 'PAY',
     direction: 'in',
@@ -35,11 +40,11 @@ export function createSeededFactoryState(): FactoryState {
     partyId: null,
     category: 'Opening Cash Balance',
     amountPaisa: 8_150_000,
-    date: '2026-12-10',
+    date: yesterday,
     notes: 'Opening drawer cash',
   });
   recordPaymentOrExpense(s, {
-    actorName: 'Hamza Noor',
+    actorName: 'Demo Owner',
     role: 'admin',
     docType: 'PAY',
     direction: 'in',
@@ -47,52 +52,52 @@ export function createSeededFactoryState(): FactoryState {
     partyId: null,
     category: 'Opening Bank Balance',
     amountPaisa: 21_000_000,
-    date: '2026-12-10',
-    notes: 'Meezan Bank IBFT balance',
+    date: yesterday,
+    notes: 'Bank balance',
   });
 
   // LOT-039: Complete Section 3 cycle (250 suits sold)
   const pur39 = purchaseClothOrYarn(s, {
-    actorName: 'Hamza Noor',
+    actorName: 'Demo Owner',
     role: 'admin',
     lotCode: 'LOT-039',
     fabricName: 'Swiss Lawn 90x70',
-    supplierId: 'sup-alkaram',
+    supplierId: 'sup-grey',
     materialType: 'grey_cloth',
     quantity: 100_000,
     ratePerUnitPaisa: 20_000,
     paidPaisa: 20_000_000,
     paymentMethod: 'bank',
-    date: '2026-12-10',
+    date: yesterday,
   });
   const iss39 = issueToDyeing(s, {
-    actorName: 'Hamza Noor',
+    actorName: 'Demo Owner',
     role: 'admin',
     rollId: pur39.rollId,
-    dyerId: 'dyer-bismillah',
+    dyerId: 'dyer-1',
     metersCm: 100_000,
     ratePerMeterPaisa: 5_000,
     chargeBasis: 'sent',
-    date: '2026-12-10',
+    date: yesterday,
   });
   receiveFromDyeing(s, {
-    actorName: 'Hamza Noor',
+    actorName: 'Demo Owner',
     role: 'admin',
     challanId: iss39.challanId,
     receivedCm: 90_000,
-    date: '2026-12-10',
+    date: yesterday,
   });
   recordPressing(s, {
-    actorName: 'Hamza Noor',
+    actorName: 'Demo Owner',
     role: 'admin',
     rollId: pur39.rollId,
     inputCm: 90_000,
     outputCm: 100_000,
     pressingCostPaisa: 500_000,
-    date: '2026-12-10',
+    date: yesterday,
   });
   const cut39 = recordCuttingAndStitching(s, {
-    actorName: 'Hamza Noor',
+    actorName: 'Demo Owner',
     role: 'admin',
     rollId: pur39.rollId,
     cutCm: 100_000,
@@ -100,32 +105,32 @@ export function createSeededFactoryState(): FactoryState {
     suitsCount: 250,
     leftoverDisposition: 'waste',
     stitchingCostPerSuitPaisa: 30_000,
-    stitcherId: 'stitch-tariq',
-    date: '2026-12-10',
+    stitcherId: 'stitch-1',
+    date: yesterday,
   });
   recordPackaging(s, {
-    actorName: 'Hamza Noor',
+    actorName: 'Demo Owner',
     role: 'admin',
     suitsRollId: cut39.suitsRollId,
     suitsCount: 250,
     materialCostPerSuitPaisa: 4_000,
     materialsLabel: 'Ribbon + Shopper',
-    date: '2026-12-11',
+    date: today,
   });
   recordSale(s, {
-    actorName: 'Tariq Mahmood',
+    actorName: 'Demo Cashier',
     role: 'employee',
     channel: 'wholesale',
-    partyId: 'ws-alfatah',
+    partyId: 'ws-lahore',
     rollId: cut39.suitsRollId,
     quantity: 200,
     unitRatePaisa: 160_000,
     paidPaisa: 27_000_000, // Rs 50,000 due receivable
     paymentMethod: 'bank',
-    date: '2026-12-11',
+    date: today,
   });
   recordSale(s, {
-    actorName: 'Tariq Mahmood',
+    actorName: 'Demo Cashier',
     role: 'employee',
     channel: 'shop',
     partyId: 'shop-walkin',
@@ -134,64 +139,64 @@ export function createSeededFactoryState(): FactoryState {
     unitRatePaisa: 190_000,
     paidPaisa: 9_500_000,
     paymentMethod: 'cash',
-    date: '2026-12-11',
+    date: today,
   });
 
-  // LOT-040: Partial dyeing pending at Bismillah Dyeing with repeat fault
+  // LOT-040: Partial dyeing pending at Sample Dyeing Unit with repeat fault
   const pur40 = purchaseClothOrYarn(s, {
-    actorName: 'Hamza Noor',
+    actorName: 'Demo Owner',
     role: 'admin',
     lotCode: 'LOT-040',
     fabricName: 'Cotton Karandi',
-    supplierId: 'sup-alkaram',
+    supplierId: 'sup-grey',
     materialType: 'grey_cloth',
     quantity: 120_000, // 1,200 m
     ratePerUnitPaisa: 22_000,
-    date: '2026-12-11',
+    date: today,
   });
   const iss40 = issueToDyeing(s, {
-    actorName: 'Hamza Noor',
+    actorName: 'Demo Owner',
     role: 'admin',
     rollId: pur40.rollId,
-    dyerId: 'dyer-bismillah',
+    dyerId: 'dyer-1',
     metersCm: 120_000,
     ratePerMeterPaisa: 5_500,
     chargeBasis: 'received',
-    date: '2026-12-11',
+    date: today,
   });
   receiveFromDyeing(s, {
-    actorName: 'Hamza Noor',
+    actorName: 'Demo Owner',
     role: 'admin',
     challanId: iss40.challanId,
     receivedCm: 80_000, // 400 m still pending
     repeatFault: true,
-    date: '2026-12-11',
+    date: today,
     notes: '2nd shade repeat fault noted',
   });
 
   // LOT-041: Pressed with +100m barhoti, split 400m Open Cloth + 600m CP (150 suits)
   const pur41 = purchaseClothOrYarn(s, {
-    actorName: 'Hamza Noor',
+    actorName: 'Demo Owner',
     role: 'admin',
     lotCode: 'LOT-041',
     fabricName: 'Nylon Cotton',
-    supplierId: 'sup-alkaram',
+    supplierId: 'sup-grey',
     materialType: 'grey_cloth',
     quantity: 90_000, // 900 m
     ratePerUnitPaisa: 21_000,
-    date: '2026-12-11',
+    date: today,
   });
   recordPressing(s, {
-    actorName: 'Hamza Noor',
+    actorName: 'Demo Owner',
     role: 'admin',
     rollId: pur41.rollId,
     inputCm: 90_000,
     outputCm: 100_000, // +100 m barhoti
     pressingCostPaisa: 500_000,
-    date: '2026-12-11',
+    date: today,
   });
   recordCuttingAndStitching(s, {
-    actorName: 'Hamza Noor',
+    actorName: 'Demo Owner',
     role: 'admin',
     rollId: pur41.rollId,
     cutCm: 60_000, // 600 m CP, 400 m stays Open Cloth
@@ -199,28 +204,28 @@ export function createSeededFactoryState(): FactoryState {
     suitsCount: 150,
     leftoverDisposition: 'remnant',
     stitchingCostPerSuitPaisa: 30_000,
-    stitcherId: 'stitch-tariq',
-    date: '2026-12-11',
+    stitcherId: 'stitch-1',
+    date: today,
   });
 
   // LOT-042: Sample Yarn in Knitting
   purchaseClothOrYarn(s, {
-    actorName: 'Hamza Noor',
+    actorName: 'Demo Owner',
     role: 'admin',
     lotCode: 'LOT-042',
     fabricName: 'Combed Cotton Yarn 40/1',
-    supplierId: 'sup-chenab',
+    supplierId: 'sup-yarn',
     materialType: 'yarn',
     quantity: 250_000, // 250 kg
     ratePerUnitPaisa: 95_000, // Rs 950/kg
-    paidPaisa: 23_750_000, // Paid in full so Chenab Yarn Traders starts at Rs 0
+    paidPaisa: 23_750_000, // Paid in full so Sample Yarn Traders starts at Rs 0
     paymentMethod: 'bank',
-    date: '2026-12-11',
+    date: today,
   });
 
   // Sample factory overhead expense so Expenses & Khata reflect real activity
   recordPaymentOrExpense(s, {
-    actorName: 'Hamza Noor',
+    actorName: 'Demo Owner',
     role: 'admin',
     docType: 'EXP',
     direction: 'out',
@@ -228,8 +233,8 @@ export function createSeededFactoryState(): FactoryState {
     lotId: null,
     category: 'Electricity',
     amountPaisa: 1_500_000, // Rs 15,000
-    date: '2026-12-11',
-    notes: 'WAPDA factory meter bill',
+    date: today,
+    notes: 'Factory electricity bill',
   });
 
   // Demo shade codes so the dashboard shows each lot's real colour

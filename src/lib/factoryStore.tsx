@@ -66,8 +66,8 @@ async function sendSave(base: number, records: SyncRecord[]): Promise<number | n
   }
 }
 
-/** `userId` is the signed-in person; null keeps the data unloaded. */
-export function FactoryStoreProvider({ userId, children }: { userId: string | null; children: ReactNode }) {
+/** `userId` is the signed-in person; null keeps the data unloaded. `demo` keeps made-up data in this tab only. */
+export function FactoryStoreProvider({ userId, demo = false, children }: { userId: string | null; demo?: boolean; children: ReactNode }) {
   const { t } = useI18n();
   const [state, setState] = useState<FactoryState>(createEmptyFactoryState);
   const [ready, setReady] = useState(false);
@@ -103,6 +103,20 @@ export function FactoryStoreProvider({ userId, children }: { userId: string | nu
   useEffect(() => {
     if (!userId) return;
     let active = true;
+    const leave = () => {
+      active = false;
+      // Signed out: the next person must not see this data
+      commit(createEmptyFactoryState(), 0);
+      setReady(false);
+    };
+    if (demo) {
+      void import('./demoData').then(({ createSeededFactoryState }) => {
+        if (!active) return;
+        commit(createSeededFactoryState(), 1);
+        setReady(true);
+      });
+      return leave;
+    }
     const refresh = () => {
       if (document.hidden) return;
       pull().then(
@@ -120,14 +134,11 @@ export function FactoryStoreProvider({ userId, children }: { userId: string | nu
     const timer = window.setInterval(refresh, PULL_EVERY_MS);
     document.addEventListener('visibilitychange', refresh);
     return () => {
-      active = false;
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', refresh);
-      // Signed out: the next person must not see this data
-      commit(createEmptyFactoryState(), 0);
-      setReady(false);
+      leave();
     };
-  }, [userId, pull, commit]);
+  }, [userId, demo, pull, commit]);
 
   const mutate = useCallback(
     async (fn: (draft: FactoryState) => void) => {
@@ -142,7 +153,8 @@ export function FactoryStoreProvider({ userId, children }: { userId: string | nu
 
           const records = changedRecords(base.state, draft);
           if (records.length === 0) return;
-          const version = await sendSave(base.version, records);
+          // The demo never talks to the server
+          const version = demo ? base.version + 1 : await sendSave(base.version, records);
           if (version !== null) {
             commit(draft, version);
             return;
@@ -154,7 +166,7 @@ export function FactoryStoreProvider({ userId, children }: { userId: string | nu
         saving.current = false;
       }
     },
-    [commit, pull, t],
+    [commit, pull, t, demo],
   );
 
   return (

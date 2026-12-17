@@ -183,3 +183,6 @@ Edit the Urdu or English column below and return it whenever you want any factor
 | `tempPasswordHint` | At least 8 characters. They choose their own when they first sign in. | کم از کم 8 حروف۔ پہلی بار لاگ اِن پر وہ اپنا پاس ورڈ خود رکھیں گے۔ |
 | `msgStaffAdded` | {name} can now sign in. They can sell; tick more below if needed. | {name} اب لاگ اِن کر سکتے ہیں۔ وہ فروخت کر سکتے ہیں؛ مزید اجازت نیچے سے دیں۔ |
 | `securityCheckFailed` | The security check did not load. Check the internet, then refresh the page. | سیکیورٹی چیک لوڈ نہیں ہوا۔ انٹرنیٹ چیک کریں، پھر صفحہ ریفریش کریں۔ |
+| `tryDemoBtn` | Try the demo | ڈیمو دیکھیں |
+| `demoNotice` | Demo: made-up data on this device only. Nothing here is saved, and refreshing the page ends the demo. | ڈیمو: فرضی ڈیٹا، صرف اس ڈیوائس پر۔ یہاں کچھ محفوظ نہیں ہوتا، اور صفحہ ریفریش کرنے سے ڈیمو ختم ہو جاتا ہے۔ |
+| `demoNoStaff` | Staff accounts are not part of the demo. Sign in to manage real staff. | ڈیمو میں عملے کے اکاؤنٹس شامل نہیں۔ اصل عملہ سنبھالنے کے لیے سائن ان کریں۔ |

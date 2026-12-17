@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createEmptyFactoryState, purchaseClothOrYarn, recordSale } from '../src/lib/factoryEngine';
-import { createSeededFactoryState } from './sampleFactoryData';
+import { createSeededFactoryState } from '../src/lib/demoData';
 import { DEFAULT_WHOLESALE_BP, channelForParty, colorForCode, suggestedSaleRatePaisa, tidyNumberInput, wholesaleBp, knownColorCodes, lastClothPurchase, lastSale, nextLotCode, paisaToInput, suitsThatFit, toInt } from '../src/lib/smartDefaults';
 
 describe('smart form defaults', () => {

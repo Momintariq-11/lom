@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { staffMayWrite, type PageRight } from '../server/sharedRecords';
 import { cancelSaleDocument, createEmptyFactoryState, recordSale, type FactoryState } from '../src/lib/factoryEngine';
 import { applyRecords, changedRecords } from '../src/lib/factorySync';
-import { createSeededFactoryState } from './sampleFactoryData';
+import { createSeededFactoryState } from '../src/lib/demoData';
 
 const sell = (s: FactoryState) =>
   recordSale(s, {

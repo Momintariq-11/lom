@@ -73,8 +73,22 @@ function WhenLoaded({ page, children }: { page: PageId; children: ReactNode }) {
 
 type FlightPhase = 'login' | 'fading' | 'flying' | 'ready';
 
+const DEMO_PROFILE: ProfileRecord = {
+  id: 'demo',
+  email: 'demo@lom.local',
+  full_name: 'Demo Owner',
+  role: 'admin',
+  preferred_language: 'en',
+  is_active: true,
+  must_change_password: false,
+  can_see_cost_profit: true,
+  can_give_discounts: true,
+  can_see_ledgers: true,
+  can_give_wholesale: true,
+};
+
 export function App() {
-  const { setLang } = useI18n();
+  const { setLang, lang, t } = useI18n();
   const reduced = useReducedMotion();
 
   const [currentUser, setCurrentUser] = useState<SignedInUser | null>(null);
@@ -83,6 +97,9 @@ export function App() {
   const [flightPhase, setFlightPhase] = useState<FlightPhase>('login');
   const [heroFlightActive, setHeroFlightActive] = useState<boolean>(false);
   const [activePage, setActivePage] = useState<PageId>('dashboard');
+  const [demo, setDemo] = useState(false);
+  const demoRef = useRef(false);
+  demoRef.current = demo;
 
   const timersRef = useRef<number[]>([]);
 
@@ -94,7 +111,7 @@ export function App() {
   useEffect(() => {
     let mounted = true;
     const syncProfile = async (first: boolean) => {
-      if (!first && document.hidden) return;
+      if (!first && (document.hidden || demoRef.current)) return;
       try {
         const { user: prof } = await apiRequest<{ user: ProfileRecord }>('/api/auth/me');
         if (!mounted) return;
@@ -184,9 +201,15 @@ export function App() {
     [clearTimers, reduced, setLang],
   );
 
+  const handleTryDemo = useCallback(() => {
+    setDemo(true);
+    handleLoginSuccess({ ...DEMO_PROFILE, preferred_language: lang });
+  }, [handleLoginSuccess, lang]);
+
   const handleSignOut = useCallback(() => {
     clearTimers();
-    void apiRequest('/api/auth/logout', { method: 'POST' }).catch(() => undefined);
+    if (demoRef.current) setDemo(false);
+    else void apiRequest('/api/auth/logout', { method: 'POST' }).catch(() => undefined);
     setCurrentUser(null);
     setMustChangePassword(false);
     setHeroFlightActive(false);
@@ -204,6 +227,7 @@ export function App() {
   );
 
   const handlePersistLanguage = useCallback((nextLang: LangCode) => {
+    if (demoRef.current) return;
     void apiRequest('/api/auth/language', {
       method: 'POST',
       body: JSON.stringify({ lang: nextLang }),
@@ -249,7 +273,8 @@ export function App() {
       case 'reports':
         return <ReportsPage />;
       case 'users':
-        return <UsersAccessPage />;
+        // Staff accounts live only on the server, which the demo never touches
+        return demo ? <div role="status" className="sq-12 lom-banner lom-banner-ok">{t('demoNoStaff')}</div> : <UsersAccessPage />;
       case 'settings':
         return <SettingsPage />;
       default:
@@ -260,13 +285,14 @@ export function App() {
   if (checkingSession) return null;
 
   return (
-    <FactoryStoreProvider userId={mustChangePassword ? null : (currentUser?.id ?? null)}>
+    <FactoryStoreProvider userId={mustChangePassword ? null : (currentUser?.id ?? null)} demo={demo}>
       <LayoutGroup>
         {!currentUser || flightPhase === 'login' || flightPhase === 'fading' ? (
           <LoginPage
             isFlying={flightPhase === 'fading'}
             onSkipFlight={finishFlight}
             onLoginSuccess={handleLoginSuccess}
+            onTryDemo={handleTryDemo}
           />
         ) : (
           <AppShell
@@ -277,6 +303,11 @@ export function App() {
             onPersistLanguage={handlePersistLanguage}
             heroFlightActive={heroFlightActive}
           >
+            {demo ? (
+              <div role="status" className="sq-12 lom-banner lom-banner-ok" style={{ marginBottom: '8px' }}>
+                {t('demoNotice')}
+              </div>
+            ) : null}
             <WhenLoaded page={resolvedPage}>
               <Suspense fallback={<PageSkeletonFor page={resolvedPage} delayMs={250} />}>{renderPage()}</Suspense>
             </WhenLoaded>

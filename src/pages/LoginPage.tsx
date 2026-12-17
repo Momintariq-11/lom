@@ -1,5 +1,5 @@
 import { motion, useReducedMotion } from 'framer-motion';
-import { Globe, KeyRound } from 'lucide-react';
+import { Eye, Globe, KeyRound } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { useI18n } from '../i18n';
 import { FADE_QUICK, SPRING_LOGO_FLIGHT } from '../lib/motion';
@@ -15,9 +15,11 @@ interface LoginPageProps {
   isFlying: boolean;
   onSkipFlight: () => void;
   onLoginSuccess: (profile: ProfileRecord) => void;
+  /** Opens the app with made-up data that never leaves this device */
+  onTryDemo: () => void;
 }
 
-export function LoginPage({ isFlying, onSkipFlight, onLoginSuccess }: LoginPageProps) {
+export function LoginPage({ isFlying, onSkipFlight, onLoginSuccess, onTryDemo }: LoginPageProps) {
   const { t, toggleLang } = useI18n();
   const reduced = useReducedMotion();
   const [email, setEmail] = useState('');
@@ -246,6 +248,11 @@ export function LoginPage({ isFlying, onSkipFlight, onLoginSuccess }: LoginPageP
                 >
                   <KeyRound size={15} />
                   <span>{submitting ? '...' : t('signInBtn')}</span>
+                </SquircleButton>
+
+                <SquircleButton type="button" variant="glass" radius={12} size="lg" onClick={onTryDemo} data-testid="login-demo-btn" style={{ width: '100%' }}>
+                  <Eye size={15} />
+                  <span>{t('tryDemoBtn')}</span>
                 </SquircleButton>
               </form>
 
